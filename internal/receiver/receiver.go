@@ -248,7 +248,13 @@ func (r *Receiver) install(ctx context.Context, req *bundle.Request) *bundle.Res
 		}
 		if pl.existed && cc.backups() > 0 {
 			pl.backup = pl.f.Path + ".certrelay-" + stamp
-			if err := writeAtomic(pl.backup, pl.old, pl.oldUID, pl.oldGID, pl.oldMode); err != nil {
+			// a backup is never more open than the new file, and one holding a key
+			// is for its owner only, even when the file it copies was readable by all
+			buid, bgid, bmode := pl.oldUID, pl.oldGID, pl.oldMode&pl.mode
+			if holdsKey(pl.f.Content) {
+				buid, bgid, bmode = pl.uid, pl.gid, bmode&^0o077
+			}
+			if err := writeAtomic(pl.backup, pl.old, buid, bgid, bmode); err != nil {
 				r.rollback(written)
 				return fail("back up %s: %v", pl.f.Path, err)
 			}

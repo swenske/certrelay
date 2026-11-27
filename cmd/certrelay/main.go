@@ -254,7 +254,10 @@ func operate(cmd string, args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	actor := "cli:" + os.Getenv("USER")
+	actor := "cli"
+	if u := os.Getenv("USER"); u != "" {
+		actor += ":" + u
+	}
 	need := func() (string, error) {
 		if len(pos) != 1 {
 			return "", fmt.Errorf("%s needs one name", cmd)

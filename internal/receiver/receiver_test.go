@@ -245,3 +245,29 @@ func TestSymlinkRefused(t *testing.T) {
 		t.Fatal("symlink target was written")
 	}
 }
+
+func TestKeyBackupIsPrivateEvenIfTheOldFileWasNot(t *testing.T) {
+	dir := t.TempDir()
+	pki := testpki.New(t)
+	path := filepath.Join(dir, "combined.pem")
+	old, oldKey := pki.Issue(t, names, 90*24*time.Hour)
+	if err := os.WriteFile(path, append(old, oldKey...), 0o644); err != nil { // the way it was found
+		t.Fatal(err)
+	}
+	_ = os.Chmod(path, 0o644)
+	r := &Receiver{Version: "test", Roots: pki.Roots, Config: &Config{Certificates: map[string]*CertConfig{"example.net": {
+		RequireNames: []string{"*.example.net"},
+		Files:        []File{{Path: path, Content: ContentFullChainKey, Mode: "0600"}},
+	}}}}
+	fc, key := pki.Issue(t, names, 90*24*time.Hour)
+	resp, _ := send(t, r, install(fc, key))
+	if !resp.OK || resp.Files[0].Backup == "" {
+		t.Fatalf("%+v", resp)
+	}
+	for _, p := range []string{path, resp.Files[0].Backup} {
+		st, _ := os.Stat(p)
+		if st.Mode().Perm() != 0o600 {
+			t.Errorf("%s has mode %o, want 0600", p, st.Mode().Perm())
+		}
+	}
+}
