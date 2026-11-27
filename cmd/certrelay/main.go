@@ -12,6 +12,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -42,7 +43,7 @@ Server:
   certrelay cycle           [-config FILE]       run one check cycle now
   certrelay renew NAME      [-config FILE] [-force]
   certrelay deploy NAME     [-config FILE] [-target T] [-force]
-  certrelay import NAME     [-config FILE] -fullchain FILE -key FILE [-deploy]
+  certrelay import NAME     [-config FILE] -fullchain FILE|- [-key FILE] [-deploy]
   certrelay status TARGET   [-config FILE]       what the target's receiver has installed
   certrelay scan HOST[:PORT]                     SSH host keys to pin, with fingerprints
   certrelay pubkey          [-config FILE]       the line for the targets' authorized_keys
@@ -240,8 +241,8 @@ func operate(cmd string, args []string) error {
 	path, pos, err := flags(cmd, args, func(fs *flag.FlagSet) {
 		fs.BoolVar(&force, "force", false, "renew although not due / reload although unchanged")
 		fs.StringVar(&target, "target", "", "only this target")
-		fs.StringVar(&fullchain, "fullchain", "", "PEM full chain to import")
-		fs.StringVar(&key, "key", "", "PEM private key to import")
+		fs.StringVar(&fullchain, "fullchain", "", "PEM full chain to import (- for stdin)")
+		fs.StringVar(&key, "key", "", "PEM private key to import (default: from the -fullchain data)")
 		fs.BoolVar(&deployNow, "deploy", false, "deploy right after the import")
 	})
 	if err != nil {
@@ -308,11 +309,27 @@ func operate(cmd string, args []string) error {
 		if err != nil {
 			return err
 		}
-		fc, err := os.ReadFile(fullchain)
+		// "-fullchain -" reads stdin; without -key the key is taken from the same PEM stream
+		var fc, k []byte
+		if fullchain == "-" {
+			fc, err = io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
+		} else {
+			fc, err = os.ReadFile(fullchain)
+		}
 		if err != nil {
 			return fmt.Errorf("-fullchain: %w", err)
 		}
-		k, err := os.ReadFile(key)
+		switch key {
+		case "":
+			k = fc
+		case "-":
+			if fullchain == "-" {
+				return errors.New("stdin can feed -fullchain or -key, not both: put both in one stream and omit -key")
+			}
+			k, err = io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
+		default:
+			k, err = os.ReadFile(key)
+		}
 		if err != nil {
 			return fmt.Errorf("-key: %w", err)
 		}

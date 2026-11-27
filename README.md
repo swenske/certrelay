@@ -84,7 +84,7 @@ deliberately left out.
 ```
 certrelay serve | check-config | cycle
 certrelay renew NAME [-force]          certrelay deploy NAME [-target T] [-force]
-certrelay import NAME -fullchain F -key K [-deploy]
+certrelay import NAME -fullchain F|- [-key K] [-deploy]
 certrelay status TARGET                certrelay scan HOST[:PORT]
 certrelay pubkey                       certrelay keygen -out FILE
 certrelay receive                      certrelay receiver-check
