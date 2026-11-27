@@ -48,7 +48,14 @@ func (d Duration) String() string {
 	if t > 0 && t%(24*time.Hour) == 0 {
 		return fmt.Sprintf("%dd", t/(24*time.Hour))
 	}
-	return t.String()
+	out := t.String() // 1m0s -> 1m, 1h30m0s -> 1h30m
+	if strings.HasSuffix(out, "m0s") {
+		out = strings.TrimSuffix(out, "0s")
+	}
+	if strings.HasSuffix(out, "h0m") {
+		out = strings.TrimSuffix(out, "0m")
+	}
+	return out
 }
 
 // UnmarshalYAML implements yaml.Unmarshaler.

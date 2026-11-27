@@ -54,6 +54,7 @@ pre.wrap { white-space: pre-wrap; word-break: break-all; }
 .facts dt { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
 .facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 .scroll { overflow-x: auto; }
+.scroll > table { min-width: 640px; }  /* on a phone the table scrolls instead of squeezing its text */
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
