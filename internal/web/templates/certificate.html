@@ -1,0 +1,51 @@
+{{define "certificate"}}{{template "header" .}}
+{{$csrf := .CSRF}}{{$name := .Cert.Name}}
+<p class="crumbs"><a href="/">Certificates</a> ›</p>
+<div class="head"><h1>{{.Cert.Name}}</h1>
+{{if .Cert.Have}}<span class="chip {{.Cert.Expiry}}">expires {{date .Cert.Meta.NotAfter}} · {{.Cert.DaysLeft}} days</span>{{end}}</div>
+<p class="domains">{{join .Config.Domains " · "}}</p>
+
+<dl class="facts">
+  <div><dt>Serial</dt><dd class="mono">{{if .Cert.Have}}{{.Cert.Meta.Serial}}{{else}}–{{end}}</dd></div>
+  <div><dt>Issuer</dt><dd>{{if .Cert.Have}}{{.Cert.Meta.Issuer}}{{else}}–{{end}}</dd></div>
+  <div><dt>Valid</dt><dd>{{if .Cert.Have}}{{datetime .Cert.Meta.NotBefore}} → {{datetime .Cert.Meta.NotAfter}}{{else}}–{{end}}</dd></div>
+  <div><dt>Key</dt><dd>{{if .Cert.Have}}{{.Cert.Meta.KeyType}}{{else}}{{.Config.KeyType}}{{end}}</dd></div>
+  <div><dt>Obtained</dt><dd>{{if .Cert.Have}}{{datetime .Cert.Meta.ObtainedAt}} ({{.Cert.Meta.Source}}){{else}}–{{end}}</dd></div>
+  <div><dt>Next renewal</dt><dd>{{if .Cert.Plan.Due}}due now{{else}}{{datetime .Cert.Plan.At}} ({{in .Cert.Plan.At}}){{end}}<br><span class="muted">{{.Cert.Plan.Reason}}</span></dd></div>
+  {{with .Cert.State}}{{if not .ARIStart.IsZero}}<div><dt>CA renewal window</dt><dd>{{datetime .ARIStart}} → {{datetime .ARIEnd}}{{if .ARIExplanation}}<br><a href="{{.ARIExplanation}}">why</a>{{end}}</dd></div>{{end}}
+  {{if .LastError}}<div><dt>Last renewal error</dt><dd class="err">{{.LastError}}</dd></div>{{end}}{{end}}
+</dl>
+
+<div class="actions">
+  <form method="post" action="/certificates/{{$name}}/renew" class="inline">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label><input type="checkbox" name="confirm" value="yes"> order a new certificate now</label>
+    <button>Renew now</button>
+  </form>
+  <form method="post" action="/certificates/{{$name}}/deploy" class="inline">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label><input type="checkbox" name="force" value="yes"> reload even if unchanged</label>
+    <button {{if not .Cert.Have}}disabled{{end}}>Deploy to all targets</button>
+  </form>
+</div>
+
+<h2>Targets</h2>
+{{if .Cert.Targets}}
+<div class="scroll"><table>
+<thead><tr><th>Target</th><th>State</th><th>Installed</th><th>Endpoints</th><th>Last push</th><th></th></tr></thead>
+<tbody>{{range .Cert.Targets}}
+<tr><td><a href="/targets/{{.Target}}">{{.Target}}</a></td><td>{{template "chip" .}}</td>
+<td class="mono">{{if .Serial}}{{short .Serial}}{{else}}–{{end}}</td>
+<td>{{.EndpointsOK}} / {{.Endpoints}}</td>
+<td>{{if .LastError}}<span class="err">{{.LastError}}</span>{{else}}{{ago .DeployedAt}}{{end}}</td>
+<td><form method="post" action="/certificates/{{$name}}/deploy"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="target" value="{{.Target}}"><input type="hidden" name="back" value="/certificates/{{$name}}"><button class="small">Push</button></form></td></tr>
+{{end}}</tbody></table></div>
+{{else}}<p class="muted">No target receives this certificate.</p>{{end}}
+
+{{if .Archived}}<h2>Previous versions</h2>
+<div class="scroll"><table><thead><tr><th>Serial</th><th>Obtained</th><th>Valid until</th><th>Source</th></tr></thead>
+<tbody>{{range .Archived}}<tr><td class="mono">{{.Serial}}</td><td>{{datetime .ObtainedAt}}</td><td>{{date .NotAfter}}</td><td>{{.Source}}</td></tr>{{end}}</tbody></table></div>{{end}}
+
+<h2>History</h2>
+{{template "events-table" .Events}}
+{{template "footer" .}}{{end}}

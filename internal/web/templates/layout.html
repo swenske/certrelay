@@ -1,0 +1,56 @@
+{{define "header"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{{if .Refresh}}<meta http-equiv="refresh" content="3">{{end}}
+<title>{{.Title}} · certrelay</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><img src="/static/icon.svg" alt="" width="22" height="22"> certrelay</a>
+  {{if .User}}
+  <nav>
+    <a href="/" {{if eq .Nav "home"}}aria-current="page"{{end}}>Certificates</a>
+    <a href="/events" {{if eq .Nav "events"}}aria-current="page"{{end}}>History</a>
+    <a href="/config" {{if eq .Nav "config"}}aria-current="page"{{end}}>Configuration</a>
+    <a href="/setup" {{if eq .Nav "setup"}}aria-current="page"{{end}}>Add a target</a>
+    <a href="/import" {{if eq .Nav "import"}}aria-current="page"{{end}}>Import</a>
+  </nav>
+  <div class="who">
+    {{if .Local}}<span class="chip warn" title="No sign-in: reachable from this host only">local mode</span>{{else}}{{.User}}
+    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">Sign out</button></form>{{end}}
+  </div>
+  {{end}}
+</header>
+{{if .Busy}}<div class="busy" role="status"><span class="spinner" aria-hidden="true"></span> {{.Busy}}…</div>{{end}}
+<main>
+{{with .Flash}}<p class="flash {{if .OK}}ok{{else}}bad{{end}}" role="status">{{.Message}}</p>{{end}}
+{{end}}
+
+{{define "footer"}}
+</main>
+<footer>certrelay {{.Version}} · <a href="https://gitlab.sw-servers.net/swenske/certrelay">source</a> · <a href="/metrics">metrics</a></footer>
+</body>
+</html>{{end}}
+
+{{define "chip"}}<span class="chip {{.State}}">{{.Label}}</span>{{end}}
+
+{{define "events-table"}}
+{{if .}}
+<div class="scroll"><table class="events">
+<thead><tr><th>When</th><th>What</th><th>Certificate</th><th>Target</th><th>Result</th><th>By</th></tr></thead>
+<tbody>
+{{range .}}<tr>
+<td class="nowrap">{{datetime .Time}}</td>
+<td>{{.Kind}}</td>
+<td>{{if .Certificate}}<a href="/certificates/{{.Certificate}}">{{.Certificate}}</a>{{end}}</td>
+<td>{{if .Target}}<a href="/targets/{{.Target}}">{{.Target}}</a>{{end}}</td>
+<td class="msg">{{if .OK}}<span class="chip ok">ok</span>{{else}}<span class="chip bad">failed</span>{{end}} {{.Message}}</td>
+<td>{{.Actor}}</td>
+</tr>{{end}}
+</tbody></table></div>
+{{else}}<p class="muted">Nothing yet.</p>{{end}}
+{{end}}

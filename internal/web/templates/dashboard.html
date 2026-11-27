@@ -1,0 +1,46 @@
+{{define "dashboard"}}{{template "header" .}}
+<div class="head">
+  <h1>Certificates</h1>
+  <form method="post" action="/cycle"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Check now</button></form>
+</div>
+<p class="muted">
+  {{if .State.LastCycle.IsZero}}No check has run yet.{{else}}Last check {{ago .State.LastCycle}}:
+  {{if .State.LastCycleOK}}<span class="chip ok">all good</span>{{else}}<span class="chip bad">problems</span> {{.State.CycleError}}{{end}}{{end}}
+  Next check {{in .NextWake}}.
+</p>
+
+{{if not .Certs}}<p>No certificate is configured yet: add one on the <a href="/config">configuration</a> page.</p>{{end}}
+
+{{range .Certs}}
+<section class="card">
+  <div class="card-head">
+    <h2><a href="/certificates/{{.Name}}">{{.Name}}</a></h2>
+    {{if .Have}}<span class="chip {{.Expiry}}">expires {{date .Meta.NotAfter}} · {{.DaysLeft}} days</span>{{else}}<span class="chip warn">not obtained yet</span>{{end}}
+    {{if and .State .State.Failures}}<span class="chip bad">{{.State.Failures}} failed renewal(s)</span>{{end}}
+  </div>
+  <p class="domains">{{join .Domains " · "}}</p>
+  <dl class="facts">
+    <div><dt>Serial</dt><dd class="mono">{{if .Have}}{{short .Meta.Serial}}{{else}}–{{end}}</dd></div>
+    <div><dt>Issuer</dt><dd>{{if .Have}}{{.Meta.Issuer}}{{else}}–{{end}}</dd></div>
+    <div><dt>Next renewal</dt><dd>{{if .Plan.Due}}due now{{else}}{{date .Plan.At}} ({{in .Plan.At}}){{end}}<br><span class="muted">{{.Plan.Reason}}</span></dd></div>
+    <div><dt>Targets</dt><dd>{{.TargetsOK}} of {{len .Targets}} up to date</dd></div>
+  </dl>
+  {{if .Targets}}
+  <div class="scroll"><table>
+    <thead><tr><th>Target</th><th>State</th><th>Installed</th><th>Endpoints serving it</th><th>Last push</th></tr></thead>
+    <tbody>{{range .Targets}}
+      <tr><td><a href="/targets/{{.Target}}">{{.Target}}</a></td>
+      <td>{{template "chip" .}}</td>
+      <td class="mono">{{if .Serial}}{{short .Serial}}{{else}}–{{end}}</td>
+      <td>{{.EndpointsOK}} / {{.Endpoints}}</td>
+      <td>{{if .LastError}}<span class="err">{{.LastError}}</span>{{else}}{{ago .DeployedAt}}{{end}}</td></tr>
+    {{end}}</tbody>
+  </table></div>
+  {{end}}
+</section>
+{{end}}
+
+<h2>Recent activity</h2>
+{{template "events-table" .Events}}
+<p><a href="/events">Full history</a></p>
+{{template "footer" .}}{{end}}

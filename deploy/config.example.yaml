@@ -1,0 +1,83 @@
+# certrelay configuration. No secret in here: only the files that hold them.
+
+listen: ":8443"
+public_url: https://certrelay.example.net
+# Serve the UI with one of the certificates below (self-signed until it exists).
+ui_certificate: example.net
+state_dir: /var/lib/certrelay
+
+acme:
+  directory: https://acme-v02.api.letsencrypt.org/directory
+  # staging, to try things out: https://acme-staging-v02.api.letsencrypt.org/directory
+  email: noc@example.net
+  # Public resolvers: a split-horizon LAN resolver would show the internal
+  # copy of the zone and the challenge would never seem to appear.
+  dns_resolvers: ["1.1.1.1:53", "8.8.8.8:53"]
+  # Without a renewal window from the CA (ARI), renew a third of the lifetime
+  # before expiry, or this long before:
+  # renew_before: 30d
+
+dns_providers:
+  gandi:
+    type: gandi
+    token_file: /run/secrets/gandi_pat   # a personal access token allowed to manage the zone's records
+    token_expires: "2027-11-27"           # warns 30 days before
+
+certificates:
+  - name: example.net
+    domains: ["*.example.net", "example.net"]
+    key_type: ec256
+    dns_provider: gandi
+    targets: [gitlab, monitoring, plex]
+
+targets:
+  - name: gitlab
+    host: gitlab.int.example.net
+    user: certrelay
+    # Pin the key the host really has: scan it from the target's page and
+    # compare the fingerprint with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.
+    host_key: "ssh-ed25519 AAAA..."
+    verify:
+      - address: gitlab.int.example.net:443
+        server_name: gitlab.example.net
+      - address: gitlab.int.example.net:5050
+        server_name: registry.example.net
+  - name: monitoring
+    host: monitoring.int.example.net
+    host_key: "ssh-ed25519 AAAA..."
+    verify:
+      - address: monitoring.int.example.net:443
+        server_name: grafana.example.net
+  - name: plex
+    host: plex.int.example.net
+    host_key: "ssh-ed25519 AAAA..."
+    verify_wait: 2m        # Plex restarts to read its certificate
+    verify:
+      - address: plex.int.example.net:32400
+        server_name: plex.example.net
+
+ssh:
+  private_key_file: /run/secrets/ssh_key   # certrelay keygen -out secrets/ssh_key
+  timeout: 30s
+
+notify:
+  ntfy:
+    url: https://ntfy.example.net
+    topic: certrelay
+    # token_file: /run/secrets/ntfy_token
+    successes: true
+  # An Uptime Kuma push monitor: down when a cycle finds a problem, and when certrelay stops calling.
+  # kuma_push_url_file: /run/secrets/kuma_push_url
+
+schedule:
+  check_every: 6h
+
+auth:
+  oidc:
+    issuer: https://sso.example.net/webman/sso   # Synology SSO Server
+    client_id: certrelay
+    client_secret_file: /run/secrets/oidc_client_secret
+    scopes: [openid, email, groups]
+    username_claim: username                      # Synology; most providers: preferred_username
+    allowed_users: [admin]
+  session_lifetime: 12h

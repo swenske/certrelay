@@ -1,0 +1,6 @@
+/bin/
+/dist/
+/.go/
+*.test
+deploy/secrets/
+deploy/state/

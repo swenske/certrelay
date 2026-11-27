@@ -1,0 +1,15 @@
+{{define "config"}}{{template "header" .}}
+<div class="head"><h1>Configuration</h1>
+<form method="post" action="/config/reload"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="secondary">Reload from disk</button></form></div>
+<p class="muted">{{.Path}} · Secrets are not here: the file names the files that hold them. Saving keeps a dated copy of the previous version next to it.</p>
+{{if .Error}}<pre class="flash bad">{{.Error}}</pre>{{end}}
+<form method="post" action="/config" class="config">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label for="config" class="sr-only">Configuration (YAML)</label>
+  <textarea id="config" name="config" spellcheck="false" rows="40">{{.Text}}</textarea>
+  <div class="actions">
+    <button name="action" value="validate" class="secondary">Validate</button>
+    <button name="action" value="save">Save and use</button>
+  </div>
+</form>
+{{template "footer" .}}{{end}}

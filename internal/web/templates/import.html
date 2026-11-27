@@ -1,0 +1,15 @@
+{{define "import"}}{{template "header" .}}
+<h1>Import a certificate</h1>
+<p>Hand certrelay a certificate obtained elsewhere, to take over its distribution now and its renewal when it is due. It must cover the domains of the certificate you pick, and its key must match.</p>
+<form method="post" action="/import" class="stack">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label for="certificate">Certificate</label>
+  <select id="certificate" name="certificate">{{range .Certs}}<option>{{.}}</option>{{end}}</select>
+  <label for="fullchain">Full chain (PEM, leaf first)</label>
+  <textarea id="fullchain" name="fullchain" rows="10" spellcheck="false" required></textarea>
+  <label for="key">Private key (PEM)</label>
+  <textarea id="key" name="key" rows="6" spellcheck="false" required autocomplete="off"></textarea>
+  <label><input type="checkbox" name="deploy" value="yes"> push it to the targets right away</label>
+  <div class="actions"><button>Import</button></div>
+</form>
+{{template "footer" .}}{{end}}

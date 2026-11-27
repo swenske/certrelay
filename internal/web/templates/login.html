@@ -1,0 +1,8 @@
+{{define "login"}}{{template "header" .}}
+<section class="login card">
+<h1>certrelay</h1>
+<p>Certificates for this network: obtained, pushed and checked.</p>
+<p><a class="button" href="/auth/start?next={{.Next}}">Sign in</a></p>
+<p class="muted">Through {{.Issuer}}</p>
+</section>
+{{template "footer" .}}{{end}}

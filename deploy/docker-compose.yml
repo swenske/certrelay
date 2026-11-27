@@ -1,0 +1,27 @@
+# certrelay server. Layout next to this file:
+#   config/config.yaml        the configuration (the directory is mounted, so the UI can save it)
+#   secrets/                  gandi_pat, ssh_key, oidc_client_secret, ntfy_token, kuma_push_url (0400, uid 65532)
+#   state/                    created on first start: account, certificates, history
+services:
+  certrelay:
+    image: registry.sw-servers.net/swenske/certrelay:latest
+    container_name: certrelay
+    restart: unless-stopped
+    command: ["serve"]
+    environment:
+      CERTRELAY_CONFIG: /etc/certrelay/config.yaml
+      CERTRELAY_LOG_FORMAT: json
+      TZ: Europe/Paris
+    ports:
+      - "443:8443"
+    volumes:
+      - ./config:/etc/certrelay
+      - ./secrets:/run/secrets:ro
+      - ./state:/var/lib/certrelay
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}

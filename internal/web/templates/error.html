@@ -1,0 +1,5 @@
+{{define "error"}}{{template "header" .}}
+<h1>{{.Title}}</h1>
+<p class="flash bad">{{.Message}}</p>
+<p><a href="/">Back</a></p>
+{{template "footer" .}}{{end}}

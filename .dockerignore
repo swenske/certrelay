@@ -1,0 +1,6 @@
+.git
+.go
+bin
+dist
+*.test
+deploy

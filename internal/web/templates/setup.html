@@ -1,0 +1,29 @@
+{{define "setup"}}{{template "header" .}}
+<h1>Add a target</h1>
+<p>A target runs the receiver as a forced SSH command. certrelay only sends a certificate and its key: which files are written and which command reloads the service are decided by the target's own <code>/etc/certrelay/receiver.yaml</code>, which certrelay cannot change.</p>
+
+<h2>1. Install the receiver</h2>
+<pre>sudo install -m 0755 certrelay /usr/local/bin/certrelay      # the same binary as the server
+sudo useradd --system --create-home --home-dir /var/lib/certrelay --shell /bin/sh certrelay
+echo 'certrelay ALL=(root) NOPASSWD: /usr/local/bin/certrelay receive' | sudo tee /etc/sudoers.d/certrelay
+sudo chmod 0440 /etc/sudoers.d/certrelay && sudo visudo -cf /etc/sudoers.d/certrelay</pre>
+
+<h2>2. Let certrelay in, and only to run the receiver</h2>
+{{if .KeyError}}<p class="flash bad">{{.KeyError}}</p>{{else}}
+<p>In <code>/var/lib/certrelay/.ssh/authorized_keys</code> (owner certrelay, mode 0600), replace <code>CERTRELAY_IP</code> with this server's address:</p>
+<pre class="wrap">command="sudo -n /usr/local/bin/certrelay receive",restrict,from="CERTRELAY_IP" {{.PublicKey}}</pre>{{end}}
+
+<h2>3. Say what to do with each certificate</h2>
+<p><code>/etc/certrelay/receiver.yaml</code>, owned by root, not writable by anyone else:</p>
+<pre>certificates:{{range .Certs}}
+  {{.}}:
+    require_names: [{{range $i, $d := index $.Domains .}}{{if $i}}, {{end}}"{{$d}}"{{end}}]
+    files:
+      - {path: /etc/ssl/{{.}}/fullchain.pem, content: fullchain, owner: root, group: root, mode: "0644"}
+      - {path: /etc/ssl/{{.}}/key.pem, content: key, owner: root, group: root, mode: "0600"}
+    reload: [/usr/bin/systemctl, reload, nginx]{{end}}</pre>
+<p class="muted">Contents: <code>cert</code>, <code>chain</code>, <code>fullchain</code>, <code>key</code>, <code>fullchain+key</code> (traefik, HAProxy), <code>pfx</code> (Plex, Java; <code>pfx_password_file</code>, <code>pfx_encoding: legacy</code> for old readers). Check it with <code>sudo certrelay receiver-check</code>.</p>
+
+<h2>4. Declare the target</h2>
+<p>Add it under <code>targets</code> on the <a href="/config">configuration</a> page with its <code>verify</code> endpoints, name it in a certificate's <code>targets</code>, save, then scan and pin its host key from the target's page.</p>
+{{template "footer" .}}{{end}}

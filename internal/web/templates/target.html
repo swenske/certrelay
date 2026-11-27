@@ -1,0 +1,57 @@
+{{define "target"}}{{template "header" .}}
+{{$csrf := .CSRF}}{{$t := .Target}}
+<p class="crumbs"><a href="/">Certificates</a> ›</p>
+<h1>{{.Target.Name}}</h1>
+<dl class="facts">
+  <div><dt>SSH</dt><dd class="mono">{{.Target.User}}@{{.Target.Host}}:{{.Target.Port}}</dd></div>
+  <div><dt>Pinned host key</dt><dd class="mono">{{.Fingerprint}}</dd></div>
+  <div><dt>Waits for reloads</dt><dd>{{.Target.VerifyWait}}</dd></div>
+</dl>
+
+<h2>Certificates</h2>
+{{if .Certs}}
+<div class="scroll"><table>
+<thead><tr><th>Certificate</th><th>State</th><th>Installed</th><th>Receiver</th><th>Last push</th><th></th></tr></thead>
+<tbody>{{range .Certs}}
+<tr><td><a href="/certificates/{{.Cert}}">{{.Cert}}</a></td><td>{{template "chip" .Cell}}</td>
+<td class="mono">{{if .Cell.Serial}}{{short .Cell.Serial}}{{else}}–{{end}}</td><td>{{or .Cell.Receiver "–"}}</td>
+<td>{{if .Cell.LastError}}<span class="err">{{.Cell.LastError}}</span>{{else}}{{ago .Cell.DeployedAt}}{{end}}</td>
+<td><form method="post" action="/certificates/{{.Cert}}/deploy"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="target" value="{{$t.Name}}"><input type="hidden" name="back" value="/targets/{{$t.Name}}"><button class="small">Push</button></form></td></tr>
+{{end}}</tbody></table></div>
+{{else}}<p class="muted">No certificate is sent to this target.</p>{{end}}
+
+<h2>Endpoints checked after each push</h2>
+{{if .Target.Verify}}
+<div class="scroll"><table><thead><tr><th>Address</th><th>Server name (SNI)</th>{{range .Certs}}<th>{{.Cert}}</th>{{end}}</tr></thead>
+<tbody>{{range $ep := .Target.Verify}}<tr><td class="mono">{{$ep.Address}}</td><td class="mono">{{$ep.ServerName}}</td>
+{{range $.Certs}}{{$k := printf "%s|%s" $ep.Address $ep.ServerName}}<td>{{with .TS}}{{with index .Endpoints $k}}{{if .Error}}<span class="chip bad">{{.Error}}</span>{{else}}<span class="chip ok">serves {{short .Serial}}</span>{{end}} <span class="muted">{{ago .CheckedAt}}</span>{{else}}–{{end}}{{else}}–{{end}}</td>{{end}}
+</tr>{{end}}</tbody></table></div>
+{{else}}<p class="muted">None: add <code>verify</code> addresses to the target so a push is only reported as done once the service serves the new certificate.</p>{{end}}
+
+<h2>Receiver</h2>
+<div class="actions">
+  <form method="post" action="/targets/{{.Target.Name}}/status" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}"><button>Ask what is installed</button></form>
+  <form method="post" action="/targets/{{.Target.Name}}/scan" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}"><button>Scan the SSH host keys</button></form>
+</div>
+{{if .StatusError}}<p class="flash bad">{{.StatusError}}</p>{{end}}
+{{with .Status}}{{if .OK}}
+<p class="muted">Receiver {{.Receiver}}.</p>
+{{range .Status}}<h3>{{.Name}}</h3>
+<div class="scroll"><table><thead><tr><th>File</th><th>Content</th><th>Serial</th><th>Expires</th></tr></thead><tbody>
+{{range .Files}}<tr><td class="mono">{{.Path}}</td><td>{{.Content}}</td><td class="mono">{{if .Error}}<span class="err">{{.Error}}</span>{{else}}{{or .Serial "–"}}{{end}}</td><td>{{date .NotAfter}}</td></tr>{{end}}
+</tbody></table></div>{{end}}
+{{end}}{{end}}
+
+{{if .ScanError}}<p class="flash bad">{{.ScanError}}</p>{{end}}
+{{if .Scanned}}
+<div class="callout">
+<p><strong>Compare before pinning.</strong> On the target, run <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> (or the matching key type) and check that the fingerprint is the same. Pinning an unchecked key would let whoever answered receive the private keys.</p>
+<div class="scroll"><table><thead><tr><th>Type</th><th>Fingerprint</th><th></th></tr></thead><tbody>
+{{range .Scanned}}<tr><td>{{.Type}}</td><td class="mono">{{.Fingerprint}}</td>
+<td><form method="post" action="/targets/{{$t.Name}}/pin"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="key" value="{{.Line}}"><input type="hidden" name="fingerprint" value="{{.Fingerprint}}"><button class="small">Pin this key</button></form></td></tr>{{end}}
+</tbody></table></div></div>
+{{end}}
+
+<h2>History</h2>
+{{template "events-table" .Events}}
+{{template "footer" .}}{{end}}

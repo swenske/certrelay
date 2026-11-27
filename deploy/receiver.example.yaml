@@ -1,0 +1,33 @@
+# /etc/certrelay/receiver.yaml on a target: owned by root, writable by nobody else.
+# certrelay sends a certificate and its key; this file alone decides what is
+# written where and what is reloaded. Check it with: sudo certrelay receiver-check
+#
+# Only one of the blocks below would live on a given host.
+
+# min_validity: 7d          # refuse a certificate that expires sooner than this
+# roots_file: /etc/certrelay/private-ca.pem   # extra trusted roots (a private CA)
+
+certificates:
+  # GitLab Omnibus: one nginx serves GitLab and the container registry
+  example.net:
+    require_names: ["*.example.net"]
+    files:
+      - {path: /etc/gitlab/ssl/example.net.crt, content: fullchain, owner: root, group: root, mode: "0644"}
+      - {path: /etc/gitlab/ssl/example.net.key, content: key, owner: root, group: root, mode: "0600"}
+    reload: [/usr/bin/gitlab-ctl, hup, nginx]
+
+# traefik reading one PEM (certFile and keyFile pointing at the same file):
+#  example.net:
+#    require_names: ["*.example.net"]
+#    files:
+#      - {path: /opt/docker/monitoring/config/traefik/certs/example.net.pem, content: fullchain+key, owner: root, group: root, mode: "0600"}
+#    # traefik watches its dynamic directory, not the certificate: touch the file that names it
+#    reload: [/usr/bin/touch, /opt/docker/monitoring/config/traefik/dynamic/tls.yaml]
+#
+# Plex Media Server (PKCS#12, read at start):
+#  example.net:
+#    require_names: ["*.example.net"]
+#    files:
+#      - {path: /var/lib/plexmediaserver/ssl/certificate.pfx, content: pfx, owner: root, group: plex, mode: "0640"}
+#    reload: [/usr/bin/systemctl, restart, plexmediaserver]
+#    reload_timeout: 2m
