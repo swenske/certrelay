@@ -3,8 +3,11 @@
 //
 // It adds and removes only its own value of the _acme-challenge TXT record:
 // other clients (another ACME client renewing the same name) may hold values
-// there at the same moment. lego's own gandiv5 provider deletes the whole
-// record on clean-up (lego v5.8.0), which is why certrelay carries this one.
+// there at the same moment. certrelay first carried it because lego's own
+// gandiv5 provider deleted the whole record on clean-up in v5.7.0 and v5.8.0
+// (go-acme/lego#3411, fixed in v5.8.1). It keeps it: it reads and rewrites the
+// record under a lock, a clean-up finding the record already gone is not an
+// error, and Check tells whether the token can read a zone.
 package gandi
 
 import (
