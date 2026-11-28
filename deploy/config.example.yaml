@@ -81,7 +81,8 @@ auth:
     client_secret_file: /run/secrets/oidc_client_secret
     scopes: [openid, email, groups]
     username_claim: username                      # Synology; most providers: preferred_username
-    # compared with that claim (or the email), ignoring case; Synology names
-    # directory users with their suffix: alice@ldap.example.net
+    # compared with that claim (or the email), ignoring case. Synology's "username"
+    # is the bare name, also for directory users ("alice", not "alice@ldap.example.net",
+    # the name its SSO sessions and "sub" carry); a refused sign-in shows the name received.
     allowed_users: [admin]
   session_lifetime: 12h
