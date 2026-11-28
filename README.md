@@ -23,7 +23,7 @@ by hand every three months.
   root-owned configuration says, and reloads the service. If the reload fails,
   the previous files come back.
 - **Verifies** after each push that every configured TLS endpoint serves the
-  new serial. On every cycle it **repairs drift**, for example a service
+  new serial, mail servers included (`starttls: smtp`). On every cycle it **repairs drift**, for example a service
   restored from a backup that serves an old file.
 - **Tells**: ntfy on failures (and successes if you want), an Uptime Kuma push
   monitor that goes down when something is wrong or certrelay stops,
