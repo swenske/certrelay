@@ -98,6 +98,7 @@ type Target struct {
 type Endpoint struct {
 	Address    string `yaml:"address"`     // host:port to connect to
 	ServerName string `yaml:"server_name"` // SNI; default: the host part of Address
+	StartTLS   string `yaml:"starttls"`    // "" (TLS from the first byte) or "smtp"
 }
 
 // SSH is the client side of the pushes.
@@ -336,6 +337,9 @@ func (c *Config) Validate() error {
 		for _, e := range t.Verify {
 			if _, _, err := net.SplitHostPort(e.Address); err != nil {
 				add("%s: verify address %q must be host:port", where, e.Address)
+			}
+			if e.StartTLS != "" && e.StartTLS != "smtp" {
+				add("%s: verify %s: starttls must be empty or \"smtp\", not %q", where, e.Address, e.StartTLS)
 			}
 		}
 	}

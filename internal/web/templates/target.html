@@ -23,7 +23,7 @@
 <h2>Endpoints checked after each push</h2>
 {{if .Target.Verify}}
 <div class="scroll"><table><thead><tr><th>Address</th><th>Server name (SNI)</th>{{range .Certs}}<th>{{.Cert}}</th>{{end}}</tr></thead>
-<tbody>{{range $ep := .Target.Verify}}<tr><td class="mono">{{$ep.Address}}</td><td class="mono">{{$ep.ServerName}}</td>
+<tbody>{{range $ep := .Target.Verify}}<tr><td class="mono">{{$ep.Address}}{{if $ep.StartTLS}} <span class="muted">STARTTLS ({{$ep.StartTLS}})</span>{{end}}</td><td class="mono">{{$ep.ServerName}}</td>
 {{range $.Certs}}{{$k := printf "%s|%s" $ep.Address $ep.ServerName}}<td>{{with .TS}}{{with index .Endpoints $k}}{{if .Error}}<span class="chip bad">{{.Error}}</span>{{else}}<span class="chip ok">serves {{short .Serial}}</span>{{end}} <span class="muted">{{ago .CheckedAt}}</span>{{else}}–{{end}}{{else}}–{{end}}</td>{{end}}
 </tr>{{end}}</tbody></table></div>
 {{else}}<p class="muted">None: add <code>verify</code> addresses to the target so a push is only reported as done once the service serves the new certificate.</p>{{end}}

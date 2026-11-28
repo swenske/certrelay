@@ -67,7 +67,7 @@ func New(cfgPath string, cfg *config.Config, st *store.Store, log *slog.Logger, 
 	e.Window = e.windowACME
 	e.Send = e.sendSSH
 	e.Served = func(ctx context.Context, ep config.Endpoint, want string, wait time.Duration) (string, error) {
-		return verify.Wait(ctx, ep.Address, ep.ServerName, want, wait)
+		return verify.Wait(ctx, ep.Address, ep.ServerName, ep.StartTLS, want, wait)
 	}
 	return e
 }

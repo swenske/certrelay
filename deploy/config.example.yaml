@@ -28,7 +28,11 @@ certificates:
     domains: ["*.example.net", "example.net"]
     key_type: ec256
     dns_provider: gandi
-    targets: [gitlab, monitoring, plex]
+    # Let's Encrypt offers several chains; this picks the one whose top certificate
+    # is issued by that root (the longer chain, cross-signed up to ISRG Root X1,
+    # trusted by older clients and mail servers too)
+    preferred_chain: "ISRG Root X1"
+    targets: [gitlab, monitoring, plex, mail]
 
 targets:
   - name: gitlab
@@ -55,6 +59,13 @@ targets:
     verify:
       - address: plex.int.example.net:32400
         server_name: plex.example.net
+  - name: mail
+    host: mail.int.example.net
+    host_key: "ssh-ed25519 AAAA..."
+    verify:
+      - address: mail.int.example.net:25
+        server_name: mx.example.net
+        starttls: smtp     # say EHLO and STARTTLS before the TLS handshake
 
 ssh:
   private_key_file: /run/secrets/ssh_key   # certrelay keygen -out secrets/ssh_key

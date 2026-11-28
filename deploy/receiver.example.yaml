@@ -31,3 +31,12 @@ certificates:
 #      - {path: /var/lib/plexmediaserver/ssl/certificate.pfx, content: pfx, owner: root, group: plex, mode: "0640"}
 #    reload: [/usr/bin/systemctl, restart, plexmediaserver]
 #    reload_timeout: 2m
+#
+# Postfix (smtpd_tls_cert_file/key_file and smtp_tls_cert_file/key_file pointing here;
+# the directory must exist, the receiver does not create directories):
+#  example.net:
+#    require_names: ["*.example.net"]
+#    files:
+#      - {path: /etc/postfix/certrelay/fullchain.pem, content: fullchain, owner: root, group: root, mode: "0644"}
+#      - {path: /etc/postfix/certrelay/key.pem, content: key, owner: root, group: root, mode: "0600"}
+#    reload: [/usr/sbin/postfix, reload]
