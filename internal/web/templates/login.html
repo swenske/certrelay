@@ -2,7 +2,22 @@
 <section class="login card">
 <h1>certrelay</h1>
 <p>Certificates for this network: obtained, pushed and checked.</p>
-<p><a class="button" href="/auth/start?next={{.Next}}">Sign in</a></p>
+{{with .Error}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
+{{if .Local}}
+{{if .NoUsers}}<p class="callout">No account yet. On the server, create the first one with <code>certrelay user add NAME</code>: it prints a temporary password, changed at the first sign-in.</p>{{end}}
+<form method="post" action="/login" class="stack login-form">
+  <input type="hidden" name="next" value="{{.Next}}">
+  <label for="user">User name</label>
+  <input id="user" name="user" value="{{.Username}}" autocomplete="username" autocapitalize="none" spellcheck="false" required {{if not .Username}}autofocus{{end}}>
+  <label for="password">Password</label>
+  <input id="password" name="password" type="password" autocomplete="current-password" required {{if .Username}}autofocus{{end}}>
+  <div class="actions"><button>Sign in</button></div>
+</form>
+{{end}}
+{{if .Issuer}}
+{{if .Local}}<p class="muted or">or</p>{{end}}
+<p><a class="button {{if .Local}}secondary-link{{end}}" href="/auth/start?next={{.Next}}">Sign in with single sign-on</a></p>
 <p class="muted">Through {{.Issuer}}</p>
+{{end}}
 </section>
 {{template "footer" .}}{{end}}

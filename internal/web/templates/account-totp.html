@@ -1,0 +1,18 @@
+{{define "account-totp"}}{{template "header" .}}
+<h1>Set up an authenticator app</h1>
+{{with .Error}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
+<section class="card">
+<p>1. Scan this code with the app{{if .QR}}{{else}} (it could not be drawn: type the key below){{end}}.</p>
+{{if .QR}}<img class="qr" src="{{.QR}}" alt="QR code of the authenticator app's secret" width="245" height="245">{{end}}
+<p class="muted">Or type this key: <code class="secret">{{.Secret}}</code> (time-based, SHA-1, 6 digits, 30 seconds).</p>
+<p>2. Type the code the app shows now.</p>
+<form method="post" action="/account/totp" class="inline">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="token" value="{{.Token}}">
+  <label for="code">Code</label>
+  <input id="code" name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" required autofocus>
+  <button>Check and save</button>
+</form>
+</section>
+<p><a href="/account">Cancel</a></p>
+{{template "footer" .}}{{end}}

@@ -88,3 +88,16 @@ select { font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid 
 label { font-size: 14px; }
 .login { max-width: 420px; margin: 8vh auto 0; text-align: center; justify-items: center; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+input:not([type=checkbox]):not([type=hidden]) { font: inherit; padding: 6px 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); max-width: 100%; }
+.login-form { width: 100%; text-align: left; }
+.login-form input { width: 100%; box-sizing: border-box; }
+form.narrow { max-width: 420px; }
+.or { margin: -4px 0; }
+a.button.secondary-link { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+.qr { image-rendering: pixelated; background: #fff; padding: 8px; border-radius: 6px; }
+.secret { font-size: 15px; letter-spacing: .04em; overflow-wrap: anywhere; }
+.codes { columns: 2; column-gap: 32px; margin: 0; padding-left: 1.6em; font-size: 15px; line-height: 1.8; }
+details summary { cursor: pointer; color: var(--accent); }
+.keys { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.keys li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.keys li:last-child { border-bottom: 0; }

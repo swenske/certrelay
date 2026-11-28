@@ -1,0 +1,34 @@
+{{define "users"}}{{template "header" .}}
+<h1>Users</h1>
+{{with .Error}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
+{{if .Password}}
+<section class="callout" role="status">
+<p>Temporary password of <b>{{.Created}}</b>: <code class="secret">{{.Password}}</code></p>
+<p class="muted">Shown only now. Give it to them by a safe way: they choose their own at the first sign-in{{if .MFARequired}}, then set up a second factor{{end}}.</p>
+</section>
+{{end}}
+<p class="muted">Local accounts sign in with a password{{if .MFARequired}} and a second factor (required){{else}} and, if they set one up, a second factor{{end}}. Everyone signed in can do everything, user management included.</p>
+{{if .Users}}
+<div class="scroll"><table>
+<thead><tr><th>User</th><th>Created</th><th>Last sign-in</th><th>Second factors</th><th></th></tr></thead>
+<tbody>{{range .Users}}<tr>
+<td>{{.Name}}{{if .Self}} <span class="muted">(you)</span>{{end}}{{if .MustChange}} <span class="chip warn">temporary password</span>{{end}}</td>
+<td>{{date .CreatedAt}}</td>
+<td>{{if .LastLogin.IsZero}}never{{else}}{{datetime .LastLogin}}{{end}}</td>
+<td>{{if .TOTP}}<span class="chip ok">app</span> {{end}}{{if .Keys}}<span class="chip ok">{{.Keys}} key(s)</span> {{end}}{{if or .TOTP .Keys}}<span class="muted">{{.Recovery}} recovery codes</span>{{else}}<span class="chip {{if $.MFARequired}}warn{{end}}">none</span>{{end}}</td>
+<td>{{if not .Self}}<div class="actions">
+<form method="post" action="/users/{{.Name}}/reset"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary small" title="new temporary password, second factors removed">Reset</button></form>
+<form method="post" action="/users/{{.Name}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary small">Delete</button></form>
+</div>{{end}}</td>
+</tr>{{end}}</tbody></table></div>
+{{else}}<p class="muted">No account yet.</p>{{end}}
+<section class="card">
+<h2>Add a user</h2>
+<form method="post" action="/users" class="inline">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label for="name">User name</label> <input id="name" name="name" maxlength="64" autocapitalize="none" spellcheck="false" required>
+  <button class="small">Create</button>
+</form>
+<p class="muted">certrelay makes a temporary password and shows it once.</p>
+</section>
+{{template "footer" .}}{{end}}

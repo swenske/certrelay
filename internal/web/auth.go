@@ -31,34 +31,67 @@ const (
 	flashCookie   = "certrelay_flash"
 )
 
+// Sign-in methods a session records.
+const (
+	methodOpen  = ""      // no sign-in configured: loopback only
+	methodOIDC  = "oidc"  // through the OpenID Connect provider
+	methodLocal = "local" // a local account (users.json)
+)
+
+// Stages of a local sign-in that is not finished yet: the session can only
+// reach the account page until the user did what the stage asks.
+const (
+	stageDone     = ""
+	stagePassword = "password" // the password is a temporary one: change it
+	stageEnroll   = "enroll"   // MFA is required: set up a second factor
+)
+
 // session is what the signed cookie carries.
 type session struct {
 	User    string `json:"u"`
 	CSRF    string `json:"c"`
 	Expires int64  `json:"e"`
+	Method  string `json:"m,omitempty"`
+	// Epoch of a local account: a password change or a reset ends the
+	// sessions of the older epochs.
+	Epoch int    `json:"p,omitempty"`
+	Stage string `json:"s,omitempty"`
 }
 
 type signer struct{ key []byte }
 
-func (s signer) sign(v any) (string, error) {
+// What a signed token is for: the purpose is part of its MAC, so a token
+// made for one use is refused for another (a session is not a TOTP set-up).
+const (
+	purposeSession    = "session"
+	purposeFlash      = "flash"
+	purposeOIDCLogin  = "oidc-login"
+	purposeTOTPEnroll = "totp-enroll"
+)
+
+func (s signer) mac(purpose, payload string) []byte {
+	mac := hmac.New(sha256.New, s.key)
+	mac.Write([]byte("certrelay/" + purpose))
+	mac.Write([]byte{0})
+	mac.Write([]byte(payload))
+	return mac.Sum(nil)
+}
+
+func (s signer) sign(purpose string, v any) (string, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return "", err
 	}
 	payload := base64.RawURLEncoding.EncodeToString(b)
-	mac := hmac.New(sha256.New, s.key)
-	mac.Write([]byte(payload))
-	return payload + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil)), nil
+	return payload + "." + base64.RawURLEncoding.EncodeToString(s.mac(purpose, payload)), nil
 }
 
-func (s signer) verify(token string, v any) error {
+func (s signer) verify(purpose, token string, v any) error {
 	payload, sig, ok := strings.Cut(token, ".")
 	if !ok {
 		return errors.New("malformed")
 	}
-	mac := hmac.New(sha256.New, s.key)
-	mac.Write([]byte(payload))
-	want := mac.Sum(nil)
+	want := s.mac(purpose, payload)
 	got, err := base64.RawURLEncoding.DecodeString(sig)
 	if err != nil || !hmac.Equal(got, want) {
 		return errors.New("bad signature")
@@ -99,16 +132,37 @@ func (s *Server) currentSession(r *http.Request) *session {
 		return nil
 	}
 	var sess session
-	if s.signer.verify(c.Value, &sess) != nil || time.Now().Unix() > sess.Expires || sess.User == "" {
+	if s.signer.verify(purposeSession, c.Value, &sess) != nil || time.Now().Unix() > sess.Expires || sess.User == "" {
+		return nil
+	}
+	auth := s.engine.Config().Auth
+	switch sess.Method {
+	case methodOpen:
+		if !auth.Open() {
+			return nil
+		}
+	case methodOIDC:
+		if auth.OIDC == nil {
+			return nil
+		}
+	case methodLocal:
+		if !auth.LocalEnabled() {
+			return nil
+		}
+		u, ok := s.users.Get(sess.User)
+		if !ok || u.Epoch != sess.Epoch {
+			return nil // deleted, reset, or its password changed
+		}
+	default:
 		return nil
 	}
 	return &sess
 }
 
-func (s *Server) startSession(w http.ResponseWriter, user string) (*session, error) {
+func (s *Server) startSession(w http.ResponseWriter, user, method string, epoch int, stage string) (*session, error) {
 	life := s.engine.Config().Auth.SessionLifetime.D()
-	sess := &session{User: user, CSRF: randomToken(), Expires: time.Now().Add(life).Unix()}
-	v, err := s.signer.sign(sess)
+	sess := &session{User: user, CSRF: randomToken(), Expires: time.Now().Add(life).Unix(), Method: method, Epoch: epoch, Stage: stage}
+	v, err := s.signer.sign(purposeSession, sess)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +178,7 @@ type flash struct {
 }
 
 func (s *Server) setFlash(w http.ResponseWriter, ok bool, format string, args ...any) {
-	v, err := s.signer.sign(flash{OK: ok, Message: fmt.Sprintf(format, args...)})
+	v, err := s.signer.sign(purposeFlash, flash{OK: ok, Message: fmt.Sprintf(format, args...)})
 	if err == nil {
 		s.setCookie(w, flashCookie, v, time.Minute)
 	}
@@ -137,7 +191,7 @@ func (s *Server) takeFlash(w http.ResponseWriter, r *http.Request) *flash {
 	}
 	s.clearCookie(w, flashCookie)
 	var f flash
-	if s.signer.verify(c.Value, &f) != nil {
+	if s.signer.verify(purposeFlash, c.Value, &f) != nil {
 		return nil
 	}
 	return &f
@@ -210,7 +264,7 @@ func (s *Server) handleAuthStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ls := loginState{State: randomToken(), Nonce: randomToken(), Verifier: oauth2.GenerateVerifier(), Next: safeNext(r.URL.Query().Get("next")), Expires: time.Now().Add(10 * time.Minute).Unix()}
-	v, err := s.signer.sign(ls)
+	v, err := s.signer.sign(purposeOIDCLogin, ls)
 	if err != nil {
 		s.renderError(w, r, http.StatusInternalServerError, "Sign-in failed", err.Error())
 		return
@@ -231,7 +285,7 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	s.clearCookie(w, loginCookie)
 	var ls loginState
-	if s.signer.verify(ck.Value, &ls) != nil || time.Now().Unix() > ls.Expires {
+	if s.signer.verify(purposeOIDCLogin, ck.Value, &ls) != nil || time.Now().Unix() > ls.Expires {
 		refuse("the sign-in expired; try again")
 		return
 	}
@@ -293,11 +347,11 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 		refuse(fmt.Sprintf("%s is not allowed (auth.oidc.allowed_users / allowed_groups)", user))
 		return
 	}
-	if _, err := s.startSession(w, user); err != nil {
+	if _, err := s.startSession(w, user, methodOIDC, 0, stageDone); err != nil {
 		refuse(err.Error())
 		return
 	}
-	_ = s.engine.Store.Append(store.Event{Kind: "auth", OK: true, Actor: user, Message: user + " signed in"})
+	_ = s.engine.Store.Append(store.Event{Kind: "auth", OK: true, Actor: user, Message: user + " signed in through " + o.Issuer})
 	http.Redirect(w, r, ls.Next, http.StatusFound)
 }
 

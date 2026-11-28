@@ -30,6 +30,7 @@ import (
 	"gitlab.sw-servers.net/swenske/certrelay/internal/engine"
 	"gitlab.sw-servers.net/swenske/certrelay/internal/receiver"
 	"gitlab.sw-servers.net/swenske/certrelay/internal/store"
+	"gitlab.sw-servers.net/swenske/certrelay/internal/users"
 	"gitlab.sw-servers.net/swenske/certrelay/internal/web"
 )
 
@@ -48,6 +49,12 @@ Server:
   certrelay scan HOST[:PORT]                     SSH host keys to pin, with fingerprints
   certrelay pubkey          [-config FILE]       the line for the targets' authorized_keys
   certrelay keygen -out FILE                     a new ed25519 SSH key for certrelay
+
+Local accounts (auth.local; state_dir/users.json):
+  certrelay user list       [-config FILE]
+  certrelay user add NAME   [-config FILE]       prints a temporary password
+  certrelay user reset NAME [-config FILE]       new temporary password, second factors removed
+  certrelay user delete NAME [-config FILE]
 
 Target:
   certrelay receive         [-config FILE]       the forced SSH command (reads a request on stdin)
@@ -79,6 +86,8 @@ func main() {
 		err = scan(args)
 	case "keygen":
 		err = keygen(args)
+	case "user":
+		err = userCmd(args)
 	case "receive":
 		os.Exit(receive(args))
 	case "receiver-check":
@@ -454,6 +463,98 @@ func receiverCheck(args []string) error {
 			fmt.Printf(", reloads with %s", strings.Join(c.Reload, " "))
 		}
 		fmt.Println()
+	}
+	return nil
+}
+
+// userCmd manages local accounts: the way to make the first one, and to let
+// someone in again who lost their second factors.
+func userCmd(args []string) error {
+	if len(args) == 0 {
+		return errors.New("user needs list, add NAME, reset NAME or delete NAME")
+	}
+	sub := args[0]
+	path, pos, err := flags("user "+sub, args[1:], nil)
+	if err != nil {
+		return err
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		return err
+	}
+	us, err := users.Open(cfg.StateDir)
+	if err != nil {
+		return err
+	}
+	st, err := store.Open(cfg.StateDir)
+	if err != nil {
+		return err
+	}
+	actor := "cli"
+	if u := os.Getenv("USER"); u != "" {
+		actor += ":" + u
+	}
+	name := ""
+	if sub != "list" {
+		if len(pos) != 1 {
+			return fmt.Errorf("user %s needs one name", sub)
+		}
+		name = strings.ToLower(pos[0])
+	} else if len(pos) != 0 {
+		return errors.New("user list takes no name")
+	}
+	if !cfg.Auth.LocalEnabled() && sub != "list" {
+		fmt.Fprintln(os.Stderr, "note: auth.local is not enabled in the configuration: the account cannot sign in until it is")
+	}
+	tell := func(pw string) {
+		fmt.Printf("temporary password of %s: %s\n", name, pw)
+		fmt.Println("shown only now; it is changed at the first sign-in" + map[bool]string{true: ", then a second factor is set up", false: ""}[cfg.Auth.Local != nil && cfg.Auth.Local.MFA == config.MFARequired])
+	}
+	switch sub {
+	case "list":
+		for _, u := range us.List() {
+			var f []string
+			if u.TOTPAddedAt != nil {
+				f = append(f, "app")
+			}
+			if len(u.Keys) > 0 {
+				f = append(f, fmt.Sprintf("%d key(s)", len(u.Keys)))
+			}
+			if len(f) == 0 {
+				f = append(f, "no second factor")
+			}
+			last := "never"
+			if u.LastLogin != nil {
+				last = u.LastLogin.Local().Format("2006-01-02 15:04")
+			}
+			extra := ""
+			if u.MustChange {
+				extra = ", temporary password"
+			}
+			fmt.Printf("%-24s %s, last sign-in %s%s\n", u.Name, strings.Join(f, " + "), last, extra)
+		}
+	case "add":
+		pw, err := us.Add(name)
+		if err != nil {
+			return err
+		}
+		_ = st.Append(store.Event{Kind: "auth", OK: true, Actor: actor, Message: fmt.Sprintf("%s created the account %s", actor, name)})
+		tell(pw)
+	case "reset":
+		pw, err := us.Reset(name)
+		if err != nil {
+			return err
+		}
+		_ = st.Append(store.Event{Kind: "auth", OK: true, Actor: actor, Message: fmt.Sprintf("%s reset the account %s (temporary password, second factors removed)", actor, name)})
+		tell(pw)
+	case "delete":
+		if err := us.Delete(name); err != nil {
+			return err
+		}
+		_ = st.Append(store.Event{Kind: "auth", OK: true, Actor: actor, Message: fmt.Sprintf("%s deleted the account %s", actor, name)})
+		fmt.Printf("%s deleted\n", name)
+	default:
+		return fmt.Errorf("unknown user command %q (list, add, reset, delete)", sub)
 	}
 	return nil
 }

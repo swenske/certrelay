@@ -12,15 +12,16 @@
 <header class="top">
   <a class="brand" href="/"><img src="/static/icon.svg" alt="" width="22" height="22"> certrelay</a>
   {{if .User}}
-  <nav>
+  {{if not .Stage}}<nav>
     <a href="/" {{if eq .Nav "home"}}aria-current="page"{{end}}>Certificates</a>
     <a href="/events" {{if eq .Nav "events"}}aria-current="page"{{end}}>History</a>
     <a href="/config" {{if eq .Nav "config"}}aria-current="page"{{end}}>Configuration</a>
     <a href="/setup" {{if eq .Nav "setup"}}aria-current="page"{{end}}>Add a target</a>
     <a href="/import" {{if eq .Nav "import"}}aria-current="page"{{end}}>Import</a>
-  </nav>
+    {{if .Accounts}}<a href="/users" {{if eq .Nav "users"}}aria-current="page"{{end}}>Users</a>{{end}}
+  </nav>{{end}}
   <div class="who">
-    {{if .Local}}<span class="chip warn" title="No sign-in: reachable from this host only">local mode</span>{{else}}{{.User}}
+    {{if .Open}}<span class="chip warn" title="No sign-in: reachable from this host only">local mode</span>{{else}}<a href="/account" {{if eq .Nav "account"}}aria-current="page"{{end}}>{{.User}}</a>
     <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">Sign out</button></form>{{end}}
   </div>
   {{end}}

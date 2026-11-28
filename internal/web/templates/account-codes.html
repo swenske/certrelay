@@ -1,0 +1,9 @@
+{{define "account-codes"}}{{template "header" .}}
+<h1>Recovery codes</h1>
+<section class="card">
+<p>Keep these codes somewhere safe, away from this device: a password manager, or on paper. Each one signs you in once without your second factor. <b>They are shown only now.</b></p>
+<ol class="codes mono">{{range .Codes}}<li>{{.}}</li>{{end}}</ol>
+<p class="muted">Made new ones? The previous codes no longer work.</p>
+</section>
+<div class="actions"><a class="button" href="/account">I kept them</a></div>
+{{template "footer" .}}{{end}}

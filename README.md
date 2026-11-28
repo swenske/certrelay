@@ -28,9 +28,12 @@ by hand every three months.
 - **Tells**: ntfy on failures (and successes if you want), an Uptime Kuma push
   monitor that goes down when something is wrong or certrelay stops,
   Prometheus metrics, and a history of every action.
-- **Web UI**: server-rendered, no JavaScript, OpenID Connect sign-in (PKCE),
-  CSRF-protected actions, and a configuration editor that validates before
-  saving and keeps the previous versions.
+- **Web UI**: server-rendered, CSRF-protected actions, and a configuration
+  editor that validates before saving and keeps the previous versions.
+  Sign-in with **local accounts** (password, then an authenticator app or a
+  security key, recovery codes) and/or **OpenID Connect** (PKCE): keep a
+  local account as the way in when the identity provider is down. The only
+  script is the security keys' one, on the pages that use them.
 
 ## Security model
 
@@ -45,8 +48,8 @@ one as narrow as it can:
 | What the receiver accepts | Only names listed in its root-owned `receiver.yaml`, only a chain that verifies against the system roots, only a key that matches, only a certificate valid long enough. The receiver config, not the server, decides paths, owners, modes and the reload command. |
 | What the receiver writes | Regular files only (it refuses symlinks), written atomically, with dated backups. It refuses to leave a private key readable by others. A failed reload rolls back. |
 | Secrets at rest | Never in the configuration nor in the UI: they are files (`token_file`, `private_key_file`, `client_secret_file`...), mounted read-only. Keys in the state directory are 0600. |
-| The web UI | OIDC only, with an allow-list of users or groups. Without OIDC, certrelay refuses to listen anywhere but loopback (use an SSH tunnel). Strict CSP, no script, signed cookies, CSRF tokens plus an origin check on every POST. |
-| Supply chain | One static Go binary on a distroless base. Direct dependencies: lego (its core, not its 150 DNS providers), x/crypto, go-oidc, oauth2, go-pkcs12, yaml. |
+| The web UI | Local accounts (bcrypt password, then TOTP or a WebAuthn security key, MFA required by default, lockout after repeated failures) and/or OIDC with an allow-list of users or groups. With neither, certrelay refuses to listen anywhere but loopback (use an SSH tunnel). Strict CSP, signed cookies, CSRF tokens plus an origin check on every POST. |
+| Supply chain | One static Go binary on a distroless base. Direct dependencies: lego (its core, not its 150 DNS providers), x/crypto, go-oidc, oauth2, go-webauthn, rsc.io/qr, go-pkcs12, yaml. |
 
 See [docs/security.md](docs/security.md) for the details and what is
 deliberately left out.
@@ -79,6 +82,37 @@ deliberately left out.
 4. Already have a certificate somewhere? **Import** it: certrelay distributes
    it now and renews it when it is due.
 
+## Signing in
+
+```yaml
+auth:
+  local: {enabled: true}        # mfa: required (default) or optional
+  oidc: {...}                   # optional, next to local accounts or alone
+```
+
+Make the first account on the server; it prints a temporary password:
+
+```sh
+docker compose exec certrelay certrelay user add alice
+```
+
+At the first sign-in alice chooses her own password, then sets up a second
+factor: an authenticator app (QR code), a security key (YubiKey, a passkey
+of the device), or both, and gets ten single-use recovery codes. Security
+keys need `public_url` (https, a host name: keys work for that name only).
+Every change to a sign-in asks the current password; a password change or a
+reset ends the account's other sessions.
+
+Locked out (lost phone and recovery codes)? Another user resets the account
+on the **Users** page, or, on the server:
+
+```sh
+docker compose exec certrelay certrelay user reset alice   # new temporary password, factors removed
+```
+
+If the identity provider is down, the scheduler goes on renewing and pushing:
+only the UI needs a sign-in, and a local account still works.
+
 ## Command line
 
 ```
@@ -88,6 +122,7 @@ certrelay import NAME -fullchain F|- [-key K] [-deploy]
 certrelay status TARGET                certrelay scan HOST[:PORT]
 certrelay pubkey                       certrelay keygen -out FILE
 certrelay receive                      certrelay receiver-check
+certrelay user list | add NAME | reset NAME | delete NAME
 ```
 
 The CLI and the server share the state directory and a lock, so you can run

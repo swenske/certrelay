@@ -84,6 +84,11 @@ schedule:
   check_every: 6h
 
 auth:
+  # Local accounts: `certrelay user add NAME` makes one (temporary password).
+  # Keep one even with OIDC: the way in when the identity provider is down.
+  local:
+    enabled: true
+    mfa: required            # or optional; security keys need public_url (https)
   oidc:
     issuer: https://sso.example.net/webman/sso   # Synology SSO Server
     # the ID the provider gives the application: Synology SSO Server generates it

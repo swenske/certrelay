@@ -46,3 +46,21 @@ func TestVerifyStartTLS(t *testing.T) {
 		t.Fatalf("starttls imap: want a refusal, got %v", err)
 	}
 }
+
+func TestAuthLocal(t *testing.T) {
+	cfg := strings.Replace(base, "STARTTLS", "smtp", 1)
+	cfg = strings.Replace(cfg, `listen: "127.0.0.1:8080"`, `listen: ":8443"`, 1)
+	if _, err := Parse([]byte(cfg)); err == nil || !strings.Contains(err.Error(), "no sign-in is set") {
+		t.Fatalf("a network listener without sign-in: %v", err)
+	}
+	c, err := Parse([]byte(cfg + "auth:\n  local: {enabled: true}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Auth.LocalEnabled() || c.Auth.Local.MFA != MFARequired || c.Auth.Open() {
+		t.Fatalf("auth.local defaults: %+v", c.Auth.Local)
+	}
+	if _, err := Parse([]byte(cfg + "auth:\n  local: {enabled: true, mfa: sometimes}\n")); err == nil {
+		t.Fatal("mfa: sometimes accepted")
+	}
+}

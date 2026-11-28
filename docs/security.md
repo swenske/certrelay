@@ -10,6 +10,7 @@
 | SSH key | `private_key_file`, mounted read-only | Running `certrelay receive` on the targets, nothing else (see below). |
 | OIDC client secret | `client_secret_file` | Signing users in through the identity provider. |
 | Session key | `state/session.key` (0600) | Forging UI sessions: deleting it signs everybody out. |
+| Local accounts | `state/users.json` (0600; refused if readable by others) | bcrypt hashes (cost 12) of the passwords, the TOTP secrets in clear (next to the certificate keys of the same directory, a key to encrypt them there would protect nothing), the security keys' public keys, SHA-256 of the recovery codes. |
 
 Back up `state/` with the same care as the keys it holds.
 
@@ -50,16 +51,52 @@ modes, or run another command.
 
 ## The web UI
 
+- **Local accounts** (`auth.local`): a password (12 to 72 bytes, bcrypt), then
+  a second factor, required unless `mfa: optional`:
+  - an authenticator app: RFC 6238 (SHA-1, 6 digits, 30 s, one step of
+    skew), each code accepted once;
+  - a security key: WebAuthn (go-webauthn), as a second factor with an
+    allow-list, for the host name of `public_url` only;
+  - ten recovery codes (60 bits each), each good once.
+  An unknown user costs as much as a wrong password and gets the same answer.
+  After the password, the pending sign-in lives in memory for 5 minutes, its
+  token in a SameSite=Strict cookie, and dies after 5 wrong factors. A
+  temporary password (from `user add` / `user reset`) or a missing second
+  factor gives a session that reaches only the account page until it is
+  dealt with. Each change to a sign-in asks the current password. A password
+  change or a reset raises the account's epoch: its other sessions end.
+- **Brute force**: every try is counted before it is checked, so parallel
+  requests are counted one by one.
+  - Per client address (an IPv6 client by its /64): 5 free failures
+    (passwords, codes, security keys, current passwords), then a lockout
+    doubling from 1 s up to 15 minutes (`429` with `Retry-After`). certrelay
+    is meant to be reached directly: behind a reverse proxy every client
+    would share the proxy's address.
+  - Per pending sign-in: 5 second factors at most.
+  - Per account (`users.json`): after 5 wrong second factors in a row, the
+    account's second factor locks for 1 minute, doubling up to an hour.
+    Those need the password, so nobody can lock someone else out without it.
+  - A security key whose signature counter goes backwards (a clone) is refused.
+- Signed tokens (session, flash, OIDC state, TOTP set-up) carry their purpose
+  in the MAC: one cannot pass for another. A TOTP set-up is also bound to the
+  session and the account's epoch. A new account starts at a random epoch, so
+  a deleted account's cookies never fit a new account of the same name.
 - With OIDC, only the users or groups in `allowed_users` / `allowed_groups`
-  get a session, after a PKCE code flow with state and nonce checks.
-- Without OIDC, certrelay refuses to listen on anything but loopback. Reach
-  it through `ssh -L`.
+  get a session, after a PKCE code flow with state and nonce checks. The
+  provider's own second factor is trusted.
+- Everyone signed in can do everything, user management included: certrelay
+  has one role.
+- With no sign-in configured, certrelay refuses to listen on anything but
+  loopback. Reach it through `ssh -L`.
 - Sessions are HMAC-signed cookies (HttpOnly, SameSite=Lax, Secure over TLS),
-  12 hours by default.
-- Every POST needs the session's CSRF token, and a cross-site `Origin` or
-  `Sec-Fetch-Site` is refused.
-- `Content-Security-Policy: default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'`.
-  The UI has no JavaScript at all.
+  12 hours by default. Signing out drops the cookie; to end a session stolen
+  with it, change the password (or reset the account).
+- Every POST needs the session's CSRF token (a header for the security keys'
+  JSON calls), and a cross-site `Origin` or `Sec-Fetch-Site` is refused.
+- `Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'`.
+  The second-factor and account pages also allow `script-src 'self'` and
+  `connect-src 'self'` for `static/webauthn.js`, the only script; no inline
+  script anywhere.
 - Ordering a certificate from the UI needs an explicit tick, because the CA's
   rate limits count.
 - `/metrics` and `/healthz` need no sign-in. They expose names, serials and

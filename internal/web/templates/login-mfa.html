@@ -1,0 +1,36 @@
+{{define "login-mfa"}}{{template "header" .}}
+<section class="login card">
+<h1>Second factor</h1>
+{{with .Error}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
+{{if .Keys}}
+<div class="stack login-form">
+  <p>Use your security key: plug it in or bring it close, then touch it.</p>
+  <div class="actions"><button type="button" data-webauthn="login" data-begin="/login/mfa/key/begin" data-finish="/login/mfa/key/finish" autofocus>Use a security key</button></div>
+  <p class="err" data-webauthn-error hidden></p>
+  <noscript><p class="muted">Security keys need JavaScript.</p></noscript>
+</div>
+{{end}}
+{{with .KeysNote}}<p class="muted login-form">{{.}}</p>{{end}}
+{{if and .Keys .TOTP}}<p class="muted or">or</p>{{end}}
+{{if .TOTP}}
+<form method="post" action="/login/mfa" class="stack login-form">
+  <label for="code">Code of your authenticator app</label>
+  <input id="code" name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" required {{if not .Keys}}autofocus{{end}}>
+  <div class="actions"><button>Check</button></div>
+</form>
+{{end}}
+{{if .Recovery}}
+<details class="login-form">
+  <summary>Use a recovery code</summary>
+  <form method="post" action="/login/mfa" class="stack">
+    <label for="recovery">Recovery code</label>
+    <input id="recovery" name="recovery" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+    <div class="actions"><button class="secondary">Use it</button></div>
+    <p class="muted">Each code works once.</p>
+  </form>
+</details>
+{{end}}
+<p><a href="/login">Cancel</a></p>
+</section>
+<script src="/static/webauthn.js" defer></script>
+{{template "footer" .}}{{end}}

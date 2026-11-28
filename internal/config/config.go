@@ -128,12 +128,34 @@ type Schedule struct {
 	CheckEvery duration.Duration `yaml:"check_every"` // default 6h
 }
 
-// Auth protects the web UI.
+// Auth protects the web UI: local accounts, an OpenID Connect provider, or both.
 type Auth struct {
-	OIDC *OIDC `yaml:"oidc"`
+	Local *Local `yaml:"local"`
+	OIDC  *OIDC  `yaml:"oidc"`
 	// SessionLifetime of a signed-in browser (default 12h).
 	SessionLifetime duration.Duration `yaml:"session_lifetime"`
 }
+
+// MFA policies of local accounts.
+const (
+	MFARequired = "required" // an account without a second factor sets one up first
+	MFAOptional = "optional"
+)
+
+// Local accounts: a user name and password, then a second factor (an
+// authenticator app or a security key). They live in state_dir/users.json;
+// `certrelay user add NAME` makes the first one.
+type Local struct {
+	Enabled bool `yaml:"enabled"`
+	// MFA: "required" (default) or "optional".
+	MFA string `yaml:"mfa"`
+}
+
+// LocalEnabled reports whether local accounts can sign in.
+func (a Auth) LocalEnabled() bool { return a.Local != nil && a.Local.Enabled }
+
+// Open reports whether the UI has no sign-in at all (loopback only).
+func (a Auth) Open() bool { return a.OIDC == nil && !a.LocalEnabled() }
 
 // OIDC signs users in through an OpenID Connect provider.
 type OIDC struct {
@@ -235,6 +257,9 @@ func (c *Config) defaults() {
 	if c.Auth.SessionLifetime == 0 {
 		c.Auth.SessionLifetime = duration.Duration(12 * time.Hour)
 	}
+	if l := c.Auth.Local; l != nil && l.MFA == "" {
+		l.MFA = MFARequired
+	}
 	if o := c.Auth.OIDC; o != nil {
 		if len(o.Scopes) == 0 {
 			o.Scopes = []string{"openid", "email"}
@@ -262,8 +287,11 @@ func (c *Config) Validate() error {
 			add("public_url %q must be an http(s) origin such as https://certrelay.example.net", c.PublicURL)
 		}
 	}
-	if c.Auth.OIDC == nil && !IsLoopback(c.Listen) {
-		add("listen %q is reachable from the network but auth.oidc is not set: configure OIDC, or listen on 127.0.0.1 and use an SSH tunnel", c.Listen)
+	if c.Auth.Open() && !IsLoopback(c.Listen) {
+		add("listen %q is reachable from the network but no sign-in is set: enable auth.local or auth.oidc, or listen on 127.0.0.1 and use an SSH tunnel", c.Listen)
+	}
+	if l := c.Auth.Local; l != nil && l.MFA != MFARequired && l.MFA != MFAOptional {
+		add("auth.local.mfa must be %q or %q, not %q", MFARequired, MFAOptional, l.MFA)
 	}
 	if o := c.Auth.OIDC; o != nil {
 		if o.Issuer == "" || o.ClientID == "" || o.ClientSecretFile == "" {

@@ -1,0 +1,88 @@
+{{define "account"}}{{template "header" .}}
+<h1>Account</h1>
+{{with .Error}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
+{{if eq .Method "local"}}
+{{if eq .Stage "password"}}<p class="callout">Your password is a temporary one: choose your own to go on.</p>
+{{else if eq .Stage "enroll"}}<p class="callout">Set up a second factor to go on: an authenticator app, or a security key.</p>{{end}}
+<p class="muted">Signed in as <b>{{.User}}</b> with a certrelay account{{if not .LastLogin.IsZero}}, last sign-in {{datetime .LastLogin}}{{end}}. Every change below asks your current password.</p>
+
+<section class="card">
+<h2>Password</h2>
+<form method="post" action="/account/password" class="stack narrow">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="text" name="username" value="{{.User}}" autocomplete="username" hidden>
+  <label for="pw-current">Current password</label>
+  <input id="pw-current" name="current" type="password" autocomplete="current-password" required {{if eq .Stage "password"}}autofocus{{end}}>
+  <label for="pw-new">New password <span class="muted">(12 characters or more)</span></label>
+  <input id="pw-new" name="new" type="password" autocomplete="new-password" minlength="12" maxlength="72" required>
+  <label for="pw-confirm">New password again</label>
+  <input id="pw-confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" maxlength="72" required>
+  <div class="actions"><button>Change the password</button></div>
+</form>
+<p class="muted">Changing it signs out your other browsers.</p>
+</section>
+
+{{if ne .Stage "password"}}
+<section class="card">
+<div class="card-head"><h2>Authenticator app</h2>{{if .TOTP}}<span class="chip ok">set up {{date .TOTPAddedAt}}</span>{{else}}<span class="chip">none</span>{{end}}</div>
+<p class="muted">A six-digit code that changes every 30 seconds (Aegis, 2FAS, Google Authenticator, Bitwarden, 1Password...).</p>
+{{if .TOTP}}
+<form method="post" action="/account/totp/remove" class="inline">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label for="totp-rm">Current password</label> <input id="totp-rm" name="current" type="password" autocomplete="current-password" required>
+  <button class="secondary small">Remove it</button>
+</form>
+{{else}}
+<form method="post" action="/account/totp/new" class="inline">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label for="totp-new">Current password</label> <input id="totp-new" name="current" type="password" autocomplete="current-password" required>
+  <button class="small">Set one up</button>
+</form>
+{{end}}
+</section>
+
+<section class="card">
+<div class="card-head"><h2>Security keys</h2>{{if .Keys}}<span class="chip ok">{{len .Keys}}</span>{{else}}<span class="chip">none</span>{{end}}</div>
+<p class="muted">A FIDO2 key (YubiKey, SoloKey...) or a passkey of this device, as a second factor after the password.</p>
+{{if .Keys}}
+<ul class="keys">{{range .Keys}}<li>
+<div><b>{{.Name}}</b>{{if not .Here}} <span class="chip warn" title="made for {{.RPID}}">other address</span>{{end}}<br>
+<span class="muted">added {{date .CreatedAt}} · last used {{if .LastUsedAt.IsZero}}never{{else}}{{datetime .LastUsedAt}}{{end}}</span></div>
+<form method="post" action="/account/keys/remove" class="inline">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
+  <label class="sr-only" for="key-rm-{{.ID}}">Current password</label>
+  <input id="key-rm-{{.ID}}" name="current" type="password" placeholder="current password" autocomplete="current-password" required>
+  <button class="secondary small">Remove</button>
+</form>
+</li>{{end}}</ul>
+{{end}}
+{{if .KeysAvailable}}
+<form class="inline" data-webauthn="register" data-begin="/account/keys/begin" data-finish="/account/keys/finish" data-csrf="{{.CSRF}}">
+  <label for="key-name">Name</label> <input id="key-name" name="name" maxlength="60" placeholder="YubiKey 5C, keychain" required>
+  <label for="key-current">Current password</label> <input id="key-current" name="current" type="password" autocomplete="current-password" required>
+  <button class="small">Add a security key</button>
+</form>
+<p class="err" data-webauthn-error hidden></p>
+<noscript><p class="muted">Adding a security key needs JavaScript.</p></noscript>
+{{else}}<p class="muted">{{.KeysNote}}</p>{{end}}
+</section>
+
+{{if .HasMFA}}
+<section class="card">
+<div class="card-head"><h2>Recovery codes</h2><span class="chip {{if lt .RecoveryLeft 3}}warn{{else}}ok{{end}}">{{.RecoveryLeft}} left</span></div>
+<p class="muted">Each one replaces the second factor once, when the phone or the key is lost. Making new ones cancels the old ones.</p>
+<form method="post" action="/account/recovery" class="inline">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label for="rc-current">Current password</label> <input id="rc-current" name="current" type="password" autocomplete="current-password" required>
+  <button class="secondary small">Make new codes</button>
+</form>
+</section>
+{{end}}
+{{end}}
+<script src="/static/webauthn.js" defer></script>
+{{else if eq .Method "oidc"}}
+<p>Signed in as <b>{{.User}}</b> through {{.Issuer}}: your password and second factors are managed there.</p>
+{{else}}
+<p>No sign-in is configured: certrelay answers on this host only. Enable <code>auth.local</code> or <code>auth.oidc</code> to reach it from the network.</p>
+{{end}}
+{{template "footer" .}}{{end}}

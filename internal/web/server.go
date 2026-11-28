@@ -1,5 +1,7 @@
-// Package web is certrelay's web UI: server-rendered pages, no JavaScript,
-// OIDC sign-in, CSRF-protected actions.
+// Package web is certrelay's web UI: server-rendered pages, CSRF-protected
+// actions, sign-in with local accounts (password and a second factor) and/or
+// an OpenID Connect provider. The only JavaScript is the security keys'
+// (static/webauthn.js, on the pages that use them).
 package web
 
 import (
@@ -27,6 +29,7 @@ import (
 
 	"gitlab.sw-servers.net/swenske/certrelay/internal/config"
 	"gitlab.sw-servers.net/swenske/certrelay/internal/engine"
+	"gitlab.sw-servers.net/swenske/certrelay/internal/users"
 )
 
 //go:embed templates/*.html static/*
@@ -39,9 +42,15 @@ type Server struct {
 	tmpl      *template.Template
 	signer    signer
 	tls       bool
-	local     bool
+	open      bool // no sign-in configured: loopback only
 	oidcCache oidcCache
 	selfCert  *tls.Certificate
+
+	users   *users.Store
+	limiter *limiter
+	pending *pendingLogins
+	enrolls *keyEnrollments
+	reveals *reveals
 
 	certMu   sync.Mutex
 	certSer  string
@@ -56,15 +65,24 @@ func New(e *engine.Engine, log *slog.Logger) (*Server, error) {
 		return nil, err
 	}
 	cfg := e.Config()
-	s := &Server{
-		engine: e,
-		log:    log,
-		signer: signer{key: key},
-		tls:    cfg.UICertificate != "",
-		local:  cfg.Auth.OIDC == nil,
+	us, err := users.Open(e.Store.Dir())
+	if err != nil {
+		return nil, err
 	}
-	if s.local && !config.IsLoopback(cfg.Listen) {
-		return nil, fmt.Errorf("refusing to serve %s without auth.oidc", cfg.Listen)
+	s := &Server{
+		engine:  e,
+		log:     log,
+		signer:  signer{key: key},
+		tls:     cfg.UICertificate != "",
+		open:    cfg.Auth.Open(),
+		users:   us,
+		limiter: newLimiter(),
+		pending: newPendingLogins(),
+		enrolls: newKeyEnrollments(),
+		reveals: newReveals(),
+	}
+	if s.open && !config.IsLoopback(cfg.Listen) {
+		return nil, fmt.Errorf("refusing to serve %s without a sign-in (auth.local or auth.oidc)", cfg.Listen)
 	}
 	s.tmpl, err = template.New("").Funcs(funcs).ParseFS(assets, "templates/*.html")
 	if err != nil {
@@ -72,6 +90,9 @@ func New(e *engine.Engine, log *slog.Logger) (*Server, error) {
 	}
 	return s, nil
 }
+
+// isOpen: no sign-in configured (loopback only), as the configuration says now.
+func (s *Server) isOpen() bool { return s.engine.Config().Auth.Open() }
 
 // Handler returns the HTTP handler.
 func (s *Server) Handler() http.Handler {
@@ -84,9 +105,31 @@ func (s *Server) Handler() http.Handler {
 		s.engine.WriteMetrics(w)
 	})
 	mux.HandleFunc("GET /login", s.handleLogin)
+	mux.HandleFunc("POST /login", s.handlePasswordLogin)
+	mux.HandleFunc("GET /login/mfa", s.handleMFAPage)
+	mux.HandleFunc("POST /login/mfa", s.handleMFACode)
+	mux.HandleFunc("POST /login/mfa/key/begin", s.handleMFAKeyBegin)
+	mux.HandleFunc("POST /login/mfa/key/finish", s.handleMFAKeyFinish)
 	mux.HandleFunc("GET /auth/start", s.handleAuthStart)
 	mux.HandleFunc("GET /auth/callback", s.handleAuthCallback)
-	mux.HandleFunc("POST /logout", s.authed(s.handleLogout))
+	mux.HandleFunc("POST /logout", s.signedIn(s.handleLogout))
+
+	// the account pages: reachable before the sign-in is finished (stages)
+	mux.HandleFunc("GET /account", s.signedIn(s.handleAccount))
+	mux.HandleFunc("POST /account/password", s.signedIn(s.handleAccountPassword))
+	mux.HandleFunc("POST /account/totp/new", s.signedIn(s.handleTOTPNew))
+	mux.HandleFunc("POST /account/totp", s.signedIn(s.handleTOTPConfirm))
+	mux.HandleFunc("POST /account/totp/remove", s.signedIn(s.handleTOTPRemove))
+	mux.HandleFunc("POST /account/keys/begin", s.signedIn(s.handleKeyBegin))
+	mux.HandleFunc("POST /account/keys/finish", s.signedIn(s.handleKeyFinish))
+	mux.HandleFunc("POST /account/keys/remove", s.signedIn(s.handleKeyRemove))
+	mux.HandleFunc("POST /account/recovery", s.signedIn(s.handleRecoveryCodes))
+	mux.HandleFunc("GET /account/codes/{id}", s.signedIn(s.handleRevealCodes))
+
+	mux.HandleFunc("GET /users", s.authed(s.handleUsers))
+	mux.HandleFunc("POST /users", s.authed(s.handleUserAdd))
+	mux.HandleFunc("POST /users/{name}/reset", s.authed(s.handleUserReset))
+	mux.HandleFunc("POST /users/{name}/delete", s.authed(s.handleUserDelete))
 
 	mux.HandleFunc("GET /{$}", s.authed(s.handleDashboard))
 	mux.HandleFunc("GET /certificates/{name}", s.authed(s.handleCertificate))
@@ -108,14 +151,23 @@ func (s *Server) Handler() http.Handler {
 	return s.headers(mux)
 }
 
+const (
+	csp = "default-src 'none'; style-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+	// cspScript is for the pages with security keys: static/webauthn.js and its fetches
+	cspScript = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+)
+
+// allowScript lets the page being answered run static/webauthn.js.
+func allowScript(w http.ResponseWriter) { w.Header().Set("Content-Security-Policy", cspScript) }
+
 // headers sets the security headers on every answer.
 func (s *Server) headers(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("Content-Security-Policy", csp)
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
-		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Referrer-Policy", "same-origin") // our own POSTs keep a real Origin; other sites get nothing
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		if s.tls {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
@@ -129,13 +181,20 @@ func (s *Server) headers(next http.Handler) http.Handler {
 
 type ctxKey struct{}
 
-// authed requires a session; POSTs also need the CSRF token and a same-origin request.
-func (s *Server) authed(h http.HandlerFunc) http.HandlerFunc {
+// authed requires a finished sign-in; POSTs also need the CSRF token and a
+// same-origin request.
+func (s *Server) authed(h http.HandlerFunc) http.HandlerFunc { return s.session(false, h) }
+
+// signedIn is authed for the account pages: a sign-in still at a stage
+// (temporary password, second factor to set up) gets there too.
+func (s *Server) signedIn(h http.HandlerFunc) http.HandlerFunc { return s.session(true, h) }
+
+func (s *Server) session(anyStage bool, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		sess := s.currentSession(r)
-		if sess == nil && s.local {
+		if sess == nil && s.isOpen() {
 			var err error
-			if sess, err = s.startSession(w, "local"); err != nil {
+			if sess, err = s.startSession(w, "local", methodOpen, 0, stageDone); err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
@@ -153,13 +212,25 @@ func (s *Server) authed(h http.HandlerFunc) http.HandlerFunc {
 			http.Error(w, "sign in first", http.StatusUnauthorized)
 			return
 		}
+		if sess.Stage != stageDone && !anyStage {
+			if r.Method == http.MethodGet {
+				http.Redirect(w, r, "/account", http.StatusFound)
+				return
+			}
+			http.Error(w, "finish signing in first (your account page)", http.StatusForbidden)
+			return
+		}
 		if r.Method == http.MethodPost {
 			if err := s.checkOrigin(r); err != nil {
 				http.Error(w, err.Error(), http.StatusForbidden)
 				return
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
-			if subtle.ConstantTimeCompare([]byte(r.PostFormValue("csrf")), []byte(sess.CSRF)) != 1 {
+			token := r.Header.Get("X-CSRF-Token") // the security keys' fetches send JSON
+			if token == "" {
+				token = r.PostFormValue("csrf")
+			}
+			if subtle.ConstantTimeCompare([]byte(token), []byte(sess.CSRF)) != 1 {
 				http.Error(w, "the form is stale (CSRF token mismatch): reload the page", http.StatusForbidden)
 				return
 			}

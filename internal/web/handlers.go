@@ -74,9 +74,14 @@ func human(d time.Duration) string {
 // ---- view models
 
 type base struct {
-	Title   string
-	User    string
-	Local   bool
+	Title string
+	User  string
+	// Open: no sign-in configured (loopback only)
+	Open bool
+	// Accounts: local accounts are enabled (the Users page exists)
+	Accounts bool
+	// Stage: the sign-in is not finished (only the account page works)
+	Stage   string
 	CSRF    string
 	Flash   *flash
 	Busy    string
@@ -86,9 +91,9 @@ type base struct {
 }
 
 func (s *Server) base(w http.ResponseWriter, r *http.Request, title, nav string) base {
-	b := base{Title: title, Local: s.local, Busy: s.engine.Current(), Version: s.engine.Version, Nav: nav}
+	b := base{Title: title, Open: s.isOpen(), Accounts: s.engine.Config().Auth.LocalEnabled(), Busy: s.engine.Current(), Version: s.engine.Version, Nav: nav}
 	if sess := sessionOf(r); sess != nil {
-		b.User, b.CSRF = sess.User, sess.CSRF
+		b.User, b.CSRF, b.Stage = sess.User, sess.CSRF, sess.Stage
 	}
 	if r.Method == http.MethodGet {
 		b.Flash = s.takeFlash(w, r)
@@ -189,23 +194,7 @@ func (s *Server) renderError(w http.ResponseWriter, r *http.Request, code int, t
 	s.render(w, "error", struct {
 		base
 		Message string
-	}{base{Title: title, Local: s.local, Version: s.engine.Version}, msg})
-}
-
-func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
-	if s.local || s.currentSession(r) != nil {
-		http.Redirect(w, r, safeNext(r.URL.Query().Get("next")), http.StatusFound)
-		return
-	}
-	issuer := ""
-	if o := s.engine.Config().Auth.OIDC; o != nil {
-		issuer = o.Issuer
-	}
-	s.render(w, "login", struct {
-		base
-		Issuer string
-		Next   string
-	}{base{Title: "Sign in", Version: s.engine.Version}, issuer, safeNext(r.URL.Query().Get("next"))})
+	}{base{Title: title, Open: s.isOpen(), Version: s.engine.Version}, msg})
 }
 
 func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
