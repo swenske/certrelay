@@ -75,9 +75,13 @@ schedule:
 auth:
   oidc:
     issuer: https://sso.example.net/webman/sso   # Synology SSO Server
-    client_id: certrelay
+    # the ID the provider gives the application: Synology SSO Server generates it
+    # (SSO Server > Application > the application's "App ID", 32 hex digits)
+    client_id: 0123456789abcdef0123456789abcdef
     client_secret_file: /run/secrets/oidc_client_secret
     scopes: [openid, email, groups]
     username_claim: username                      # Synology; most providers: preferred_username
+    # compared with that claim (or the email), ignoring case; Synology names
+    # directory users with their suffix: alice@ldap.example.net
     allowed_users: [admin]
   session_lifetime: 12h
