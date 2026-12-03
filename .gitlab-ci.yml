@@ -1,10 +1,12 @@
 ---
-workflow:
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
-      when: never                      # no duplicate branch + MR pipelines
-    - if: $CI_COMMIT_BRANCH || $CI_COMMIT_TAG
+include:
+  # workflow rules; the image checked in merge requests and branches, released on tags vX.Y.Z
+  # (X.Y.Z, X.Y, X, latest) once `certrelay version` answers the version; then scanned by trivy
+  - component: gitlab.sw-servers.net/ci-cd/workflow/workflow@v1.0.0
+  - component: gitlab.sw-servers.net/ci-cd/docker/docker@v1.0.0
+    inputs:
+      smoke_test: docker run --rm "$IMAGE" version | grep -qx "$VERSION"
+  - component: gitlab.sw-servers.net/ci-cd/trivy/trivy@v1.0.0
 
 stages:
   - lint
@@ -15,7 +17,6 @@ variables:
   GO_IMAGE: golang:1.27.4-trixie
   GOPATH: $CI_PROJECT_DIR/.go
   GOFLAGS: -mod=readonly
-  BUILD_RUNNER_TAG: build
 
 .go:
   image: $GO_IMAGE
@@ -43,37 +44,3 @@ test:
   stage: test
   script:
     - go test -race -count=1 ./...
-
-.docker:
-  image: docker:29.9.1-cli
-  tags:
-    - $BUILD_RUNNER_TAG
-  before_script:
-    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
-  after_script:
-    - docker image prune -f >/dev/null 2>&1 || true
-    - docker builder prune -f --keep-storage 1GB >/dev/null 2>&1 || true
-
-build-check:
-  extends: .docker
-  stage: build
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH
-  script:
-    - docker build --pull --build-arg VERSION=ci-$CI_COMMIT_SHORT_SHA -t certrelay:ci-$CI_PIPELINE_ID .
-    - docker run --rm certrelay:ci-$CI_PIPELINE_ID version
-    - docker rmi certrelay:ci-$CI_PIPELINE_ID >/dev/null 2>&1 || true
-
-build:
-  extends: .docker
-  stage: build
-  rules:
-    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
-  script:
-    - |
-      VERSION=${CI_COMMIT_TAG#v}; MAJOR=${VERSION%%.*}; MINOR=${VERSION#*.}; MINOR=${MINOR%%.*}
-      docker build --pull --build-arg VERSION=$VERSION \
-        -t $CI_REGISTRY_IMAGE:$VERSION -t $CI_REGISTRY_IMAGE:$MAJOR.$MINOR -t $CI_REGISTRY_IMAGE:$MAJOR -t $CI_REGISTRY_IMAGE:latest .
-      docker run --rm $CI_REGISTRY_IMAGE:$VERSION version | grep -qx "$VERSION"
-      for t in $VERSION $MAJOR.$MINOR $MAJOR latest; do docker push --quiet $CI_REGISTRY_IMAGE:$t; done
