@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 	"golang.org/x/crypto/ssh"
 
 	"gitlab.sw-servers.net/swenske/certrelay/internal/duration"

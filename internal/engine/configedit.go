@@ -9,7 +9,7 @@ import (
 	"sort"
 	"time"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 
 	"gitlab.sw-servers.net/swenske/certrelay/internal/config"
 	"gitlab.sw-servers.net/swenske/certrelay/internal/store"
