@@ -287,6 +287,15 @@ func TestPinHostKeyKeepsComments(t *testing.T) {
 	if len(backups) != 1 {
 		t.Fatalf("backups %v", backups)
 	}
+	// the whole file is written again: a long value with spaces stays on one
+	// line, not folded at 80 columns
+	long := line + " root@mail.example.net"
+	if err := h.e.PinHostKey("web", long, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ = h.e.ConfigText(); !strings.Contains(string(data), `host_key: "`+long+`"`) {
+		t.Fatalf("host key folded:\n%s", data)
+	}
 }
 
 func TestSaveConfigRefusesInvalid(t *testing.T) {

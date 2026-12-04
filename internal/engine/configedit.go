@@ -114,10 +114,17 @@ func setTargetField(data []byte, target, field, value string) ([]byte, error) {
 				&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: field},
 				&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: value, Style: yaml.DoubleQuotedStyle})
 		}
+		// v3's layout with an indent of 2 and no line width: yaml v4's
+		// NewEncoder folds long strings - a pinned host key - at 80 columns
 		var buf bytes.Buffer
-		enc := yaml.NewEncoder(&buf)
-		enc.SetIndent(2)
-		if err := enc.Encode(&doc); err != nil {
+		enc, err := yaml.NewDumper(&buf, yaml.WithV3Defaults(), yaml.WithIndent(2), yaml.WithLineWidth(-1))
+		if err != nil {
+			return nil, err
+		}
+		if err := enc.Dump(&doc); err != nil {
+			return nil, err
+		}
+		if err := enc.Close(); err != nil {
 			return nil, err
 		}
 		return buf.Bytes(), nil
