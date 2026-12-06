@@ -10,7 +10,7 @@ include:
   - component: gitlab.sw-servers.net/ci-cd/docker/docker@v1.0.1
     inputs:
       smoke_test: docker run --rm "$IMAGE" version | grep -qx "$VERSION"
-  - component: gitlab.sw-servers.net/ci-cd/trivy/trivy@v1.0.0
+  - component: gitlab.sw-servers.net/ci-cd/trivy/trivy@v1.0.1
 
 stages:
   - lint
