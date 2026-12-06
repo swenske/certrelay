@@ -145,7 +145,9 @@ make build     # bin/certrelay, static
 make image     # docker image
 ```
 
-Tags `vX.Y.Z` publish `registry.sw-servers.net/swenske/certrelay:X.Y.Z`
+Releases follow the [conventional commits](https://www.conventionalcommits.org/)
+of `main`: semantic-release tags `vX.Y.Z` and writes the GitLab release and
+`CHANGELOG.md`. Tags `vX.Y.Z` publish `registry.sw-servers.net/swenske/certrelay:X.Y.Z`
 (plus `X.Y`, `X` and `latest`).
 
 ## License

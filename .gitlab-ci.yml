@@ -1,9 +1,10 @@
 ---
 include:
-  # workflow rules; gofmt + go vet, govulncheck and go-test; the image checked in merge requests and
-  # branches, released on tags vX.Y.Z (X.Y.Z, X.Y, X, latest) once `certrelay version` answers the
-  # version; then scanned by trivy
+  # workflow rules; commit messages and merge request title checked; gofmt + go vet, govulncheck and
+  # go-test; the image checked in merge requests and branches, released on tags vX.Y.Z (X.Y.Z, X.Y, X,
+  # latest) once `certrelay version` answers the version; then scanned by trivy
   - component: gitlab.sw-servers.net/ci-cd/workflow/workflow@v1.0.0
+  - component: gitlab.sw-servers.net/ci-cd/commitlint/commitlint@v1.0.0
   - component: gitlab.sw-servers.net/ci-cd/go/go@v1.0.0
     inputs:
       linter: gofmt-vet
@@ -11,8 +12,14 @@ include:
     inputs:
       smoke_test: docker run --rm "$IMAGE" version | grep -qx "$VERSION"
   - component: gitlab.sw-servers.net/ci-cd/trivy/trivy@v1.0.1
+  # semantic-release on the pushes of main, once the rest passed: tag vX.Y.Z (its pipeline releases the
+  # image), GitLab release, CHANGELOG.md (needs SEMANTIC_RELEASE_TOKEN)
+  - project: ci-cd/semantic-release
+    ref: v2.0.0
+    file: gitlab-ci.yml
 
 stages:
   - lint
   - test
   - build
+  - release
