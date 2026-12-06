@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/fxamacker/cbor/v2 v2.10.0
-	github.com/go-acme/lego/v5 v5.8.2
+	github.com/go-acme/lego/v5 v5.9.0
 	github.com/go-webauthn/webauthn v0.18.2
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/crypto v0.59.0
