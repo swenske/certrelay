@@ -8,7 +8,7 @@ require (
 	github.com/go-acme/lego/v5 v5.10.0
 	github.com/go-webauthn/webauthn v0.18.2
 	go.yaml.in/yaml/v4 v4.0.0
-	golang.org/x/crypto v0.60.0
+	golang.org/x/crypto v0.61.0
 	golang.org/x/oauth2 v0.38.0
 	rsc.io/qr v0.2.0
 	software.sslmate.com/src/go-pkcs12 v0.8.0
@@ -27,6 +27,6 @@ require (
 	github.com/tinylib/msgp v1.6.4 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	golang.org/x/net v0.64.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 )
