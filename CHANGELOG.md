@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.2](https://gitlab.sw-servers.net/swenske/certrelay/compare/v0.3.1...v0.3.2) (2026-12-11)
+
+### Bug Fixes
+
+* **deps:** update module github.com/go-acme/lego/v5 to v5.10.0 ([1672347](https://gitlab.sw-servers.net/swenske/certrelay/commit/1672347b1ea0905449e95b17ae2177d6a8e6eea0))
+
 ## [0.3.1](https://gitlab.sw-servers.net/swenske/certrelay/compare/v0.3.0...v0.3.1) (2026-12-06)
 
 ### Bug Fixes
