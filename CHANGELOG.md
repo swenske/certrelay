@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.3](https://gitlab.sw-servers.net/swenske/certrelay/compare/v0.3.2...v0.3.3) (2026-12-11)
+
+### Bug Fixes
+
+* **deps:** update module golang.org/x/crypto to v0.61.0 ([d3bd8a2](https://gitlab.sw-servers.net/swenske/certrelay/commit/d3bd8a25acf6d47d807e1e7466cec9305196c620))
+
 ## [0.3.2](https://gitlab.sw-servers.net/swenske/certrelay/compare/v0.3.1...v0.3.2) (2026-12-11)
 
 ### Bug Fixes
