@@ -5,7 +5,7 @@ include:
   # latest) once `certrelay version` answers the version; then scanned by trivy
   - component: gitlab.sw-servers.net/ci-cd/workflow/workflow@v1.0.0
   - component: gitlab.sw-servers.net/ci-cd/commitlint/commitlint@v1.0.2
-  - component: gitlab.sw-servers.net/ci-cd/go/go@v1.0.0
+  - component: gitlab.sw-servers.net/ci-cd/go/go@v1.0.2
     inputs:
       linter: gofmt-vet
   - component: gitlab.sw-servers.net/ci-cd/docker/docker@v1.0.1
