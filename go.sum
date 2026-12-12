@@ -4,8 +4,8 @@ github.com/coreos/go-oidc/v3 v3.22.0 h1:y8M77qLxyngarwgF2GyM8BNksxlcvofh5o/47cZN
 github.com/coreos/go-oidc/v3 v3.22.0/go.mod h1:hXahH/nlbP1Mi2E5FvVsIQVa6ZM2UlLSDizduhbtoDw=
 github.com/fxamacker/cbor/v2 v2.10.0 h1:HVF3T5vYwLqO81ebPirWEPNv2SMrUMD3HLnKgEr6uWE=
 github.com/fxamacker/cbor/v2 v2.10.0/go.mod h1:uSwlToFuT9BZAKRxxVm3qQC8DR4tlWl7D6pf20iRYH4=
-github.com/go-acme/lego/v5 v5.10.0 h1:gHiAfdLcWlC2c5vFPwm3JbMDDkSN3OXcFoeGVImlMY8=
-github.com/go-acme/lego/v5 v5.10.0/go.mod h1:1UYgeJQ9XE6dnP8v2RDrkA5OgSv3AfWSd137JhfLwUY=
+github.com/go-acme/lego/v5 v5.10.2 h1:k/vaJRIMpK5eKPcVlXB0x15FFA1sD6o17kdUBDRYPng=
+github.com/go-acme/lego/v5 v5.10.2/go.mod h1:3JVYhD47tO08DByLNfipx4kGx/xYo+d48HEg4sW+MEE=
 github.com/go-jose/go-jose/v4 v4.1.9 h1:pKfeQkig1NmgK4hJrZYXLEYURXfoJB61Larw0uIW4gY=
 github.com/go-jose/go-jose/v4 v4.1.9/go.mod h1:x4oUasVrzR7071A4TnHLGSPpNOm2a21K9Kf04k1rs08=
 github.com/go-viper/mapstructure/v2 v2.5.0 h1:vM5IJoUAy3d7zRSVtIwQgBj7BiWtMPfmPEgAXnvj1Ro=
